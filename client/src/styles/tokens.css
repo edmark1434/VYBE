@@ -1,0 +1,22 @@
+:root {
+  --memphis-pink: #ff71ce;
+  --memphis-yellow: #ffce5c;
+  --memphis-teal: #86ccca;
+  --memphis-periwinkle: #6a7bb4;
+  --memphis-coral: #ff6b6b;
+  --memphis-aqua: #4ecdc4;
+  --memphis-blue: #8ec5ff;
+  --memphis-mint: #a7f3d0;
+  --memphis-lilac: #c4b5fd;
+  --memphis-paper: #fffef7;
+  --memphis-ink: #111111;
+  --memphis-shadow: 12px 12px 0 var(--memphis-ink);
+
+  font-family: Futura, Jost, 'League Spartan', 'Avenir Next', sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--memphis-ink);
+  background: var(--memphis-paper);
+}

@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+@import './features/auth.css';
+@import './features/landing.css';
+@import './features/dashboard.css';
+@import './features/subjects.css';
+@import './features/schedule.css';
+@import './features/assignments.css';
+@import './features/examinations.css';
+@import './features/grades.css';
+@import './features/settings.css';
+@import './features/focus.css';

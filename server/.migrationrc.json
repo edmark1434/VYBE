@@ -1,0 +1,8 @@
+{
+  "migrations-dir": "migrations",
+  "migration-file-language": "js",
+  "migration-filename-format": "utc",
+  "template-file-name": "migrations/templates/migration-template.js",
+  "single-transaction": true,
+  "check-order": true
+}

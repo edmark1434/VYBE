@@ -1,0 +1,602 @@
+.grades-page {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  background-color: var(--memphis-paper);
+  background-image: radial-gradient(var(--memphis-periwinkle) 1.5px, transparent 1.5px);
+  background-size: 32px 32px;
+}
+
+.grades-main {
+  min-width: 0;
+  padding: clamp(1.25rem, 3.5vw, 3rem);
+}
+
+.grades-content {
+  display: grid;
+  width: min(100%, 74rem);
+  gap: 1.25rem;
+  margin-inline: auto;
+}
+
+.grades-heading h1 {
+  margin: 0.35rem 0 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.045em;
+}
+
+.grades-heading p {
+  margin: 0.6rem 0 0;
+  color: #373347;
+  font-size: 1rem;
+}
+
+.grades-eyebrow {
+  color: #373347;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+}
+
+.grades-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.2rem;
+  padding: 0.2rem 0.4rem 0.55rem 0.1rem;
+}
+
+.grades-summary-card {
+  display: grid;
+  min-height: 8rem;
+  align-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 1rem;
+  border: 3px solid var(--memphis-ink);
+  box-shadow: 7px 7px 0 var(--memphis-ink);
+  text-align: center;
+}
+
+.grades-summary-card--pink {
+  background: var(--memphis-pink);
+  transform: rotate(-0.5deg);
+}
+
+.grades-summary-card--teal {
+  background: var(--memphis-teal);
+  transform: rotate(0.5deg);
+}
+
+.grades-summary-card > span {
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+.grades-summary-card > strong {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.grades-summary-card > small {
+  color: #373347;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.grade-panel {
+  min-width: 0;
+  padding: clamp(1rem, 2.2vw, 1.5rem);
+  border: 3px solid var(--memphis-ink);
+  background: var(--memphis-paper);
+  box-shadow: 7px 7px 0 var(--memphis-ink);
+}
+
+.grade-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.grade-section-heading h2 {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.15rem, 2vw, 1.5rem);
+  letter-spacing: -0.025em;
+}
+
+.grade-subject-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grade-subject {
+  display: grid;
+  width: 100%;
+  min-height: 3.75rem;
+  grid-template-columns: minmax(12rem, 1.3fr) minmax(5rem, 1fr) 3.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.45rem 0.7rem;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--memphis-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.grade-subject:hover {
+  background: rgba(255, 206, 92, 0.22);
+}
+
+.grade-subject--selected {
+  border-color: var(--memphis-ink);
+  box-shadow: 3px 3px 0 var(--memphis-ink);
+}
+
+.grade-subject__name {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.grade-subject__name strong {
+  font-size: 0.88rem;
+}
+
+.grade-subject__name > span {
+  color: #4a4654;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.grade-subject__track {
+  height: 0.65rem;
+  overflow: hidden;
+  border: 1px solid var(--memphis-ink);
+  background: #ffffff;
+}
+
+.grade-subject__track > span {
+  display: block;
+  height: 100%;
+  border-right: 1px solid var(--memphis-ink);
+  background: var(--memphis-aqua);
+}
+
+.grade-subject--yellow .grade-subject__track > span {
+  background: var(--memphis-yellow);
+}
+
+.grade-subject--teal .grade-subject__track > span {
+  background: var(--memphis-teal);
+}
+
+.grade-subject--pink .grade-subject__track > span {
+  background: var(--memphis-pink);
+}
+
+.grade-subject--aqua .grade-subject__track > span {
+  background: var(--memphis-aqua);
+}
+
+.grade-subject--coral .grade-subject__track > span {
+  background: var(--memphis-coral);
+}
+
+.grade-subject__score {
+  justify-self: end;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-subject:focus-visible,
+.grade-category input:focus-visible,
+.grade-category__remove:focus-visible,
+.grade-add-category:focus-visible,
+.grade-input-field:focus-within {
+  outline: 3px dashed var(--memphis-ink);
+  outline-offset: 3px;
+}
+
+.grade-performance__note {
+  margin: 0.8rem 0 0;
+  color: #4a4654;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.grade-subject-select {
+  display: grid;
+  max-width: 34rem;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  color: var(--memphis-ink);
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.grade-subject-select select,
+.grade-category input,
+.grade-input-field input {
+  min-height: 2.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 2px solid var(--memphis-ink);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--memphis-ink);
+  font: inherit;
+  font-weight: 700;
+}
+
+.grade-subject-select select {
+  cursor: pointer;
+}
+
+.grade-calculator__form {
+  margin-top: 1rem;
+}
+
+.grade-calculator__labels,
+.grade-category {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.8fr) minmax(6rem, 0.8fr) minmax(6rem, 0.8fr) 2.5rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.grade-calculator__labels {
+  padding: 0 0.35rem 0.45rem;
+  color: #373347;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.grade-calculator__labels > span:not(:first-child) {
+  text-align: center;
+}
+
+.grade-category-list {
+  display: grid;
+}
+
+.grade-category {
+  min-height: 3.55rem;
+  padding: 0.45rem 0.35rem;
+  border-top: 1px solid #d5d0c3;
+}
+
+.grade-category input {
+  width: 100%;
+  min-width: 0;
+}
+
+.grade-category input[type='number'] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-category__remove {
+  display: grid;
+  width: 2.2rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-paper);
+  color: var(--memphis-ink);
+  cursor: pointer;
+}
+
+.grade-category__remove:hover {
+  background: var(--memphis-coral);
+}
+
+.grade-calculator__empty {
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed #817d70;
+  color: #4a4654;
+  font-size: 0.82rem;
+}
+
+.grade-calculator__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d5d0c3;
+}
+
+.grade-add-category {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-teal);
+  color: var(--memphis-ink);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.grade-total-weight {
+  color: #7a1010;
+  font-size: 0.76rem;
+  font-weight: 900;
+}
+
+.grade-total-weight--balanced {
+  color: #174b35;
+}
+
+.grade-calculator__hint,
+.grade-target__hint {
+  margin: 0.6rem 0 0;
+  color: #4a4654;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.grade-calculator__error {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-coral);
+  color: var(--memphis-ink);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.grade-calculator__submit {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.grade-calculator__submit .memphis-button,
+.grade-target__button {
+  min-height: 2.8rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.86rem;
+}
+
+.grade-estimate {
+  display: flex;
+  min-height: 4.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-yellow);
+  color: var(--memphis-ink);
+}
+
+.grade-estimate > span {
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+
+.grade-estimate > strong {
+  font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.grades-lower-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.1rem;
+}
+
+.grade-target__form {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.grade-input-field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--memphis-ink);
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.grade-target__button {
+  justify-self: start;
+}
+
+.grade-target__result {
+  margin: 0.9rem 0 0;
+  padding: 0.75rem;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-mint);
+  color: var(--memphis-ink);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.grade-target__result strong {
+  font-size: 1rem;
+}
+
+.grade-history__current {
+  display: grid;
+  min-width: 3.2rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 2px solid var(--memphis-ink);
+  background: var(--memphis-pink);
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+.grade-history__current--yellow {
+  background: var(--memphis-yellow);
+}
+
+.grade-history__current--teal {
+  background: var(--memphis-teal);
+}
+
+.grade-history__current--pink {
+  background: var(--memphis-pink);
+}
+
+.grade-history__current--aqua {
+  background: var(--memphis-aqua);
+}
+
+.grade-history__current--coral {
+  background: var(--memphis-coral);
+}
+
+.grade-history__subject {
+  margin: 0.8rem 0 0;
+  color: #373347;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.grade-history__list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grade-history__item {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(3rem, 1fr) 2.5rem;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.grade-history__item > span {
+  color: #373347;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.grade-history__item > progress {
+  width: 100%;
+  height: 0.7rem;
+  overflow: hidden;
+  border: 1px solid var(--memphis-ink);
+  appearance: none;
+}
+
+.grade-history__item > progress::-webkit-progress-bar {
+  background: #ffffff;
+}
+
+.grade-history__item > progress::-webkit-progress-value {
+  background: var(--memphis-teal);
+}
+
+.grade-history__item > progress::-moz-progress-bar {
+  background: var(--memphis-teal);
+}
+
+.grade-history__item > strong {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.grades-preview-note {
+  margin: -0.3rem 0 0;
+  color: #4a4654;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .grades-page {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+
+  .grades-lower-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .grades-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grades-main {
+    padding: 1.25rem clamp(1rem, 4vw, 1.5rem);
+  }
+}
+
+@media (max-width: 520px) {
+  .grades-summary {
+    gap: 0.65rem;
+  }
+
+  .grades-summary-card {
+    min-height: 7rem;
+    padding: 0.7rem;
+  }
+
+  .grades-summary-card > span {
+    font-size: 0.78rem;
+  }
+
+  .grades-summary-card > strong {
+    font-size: 1.7rem;
+  }
+
+  .grade-subject {
+    grid-template-columns: minmax(0, 1fr) 3rem;
+    gap: 0.6rem;
+  }
+
+  .grade-subject__track {
+    display: none;
+  }
+
+  .grade-calculator__labels,
+  .grade-category {
+    grid-template-columns: minmax(0, 1fr) 4.3rem 4.3rem 2rem;
+    gap: 0.35rem;
+  }
+
+  .grade-calculator__labels {
+    font-size: 0.62rem;
+  }
+
+  .grade-category input {
+    min-height: 2.4rem;
+    padding-inline: 0.35rem;
+    font-size: 0.76rem;
+  }
+
+  .grade-category__remove {
+    width: 1.9rem;
+  }
+
+  .grade-total-weight {
+    text-align: right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grades-page *,
+  .grades-page *::before,
+  .grades-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

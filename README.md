@@ -1,6 +1,6 @@
-# StudyMate
+# VYBE
 
-StudyMate is a responsive academic productivity application foundation for college students. The repository is a modular monolith with a feature-oriented React client and an Express API backed by PostgreSQL. Application features and business data models are intentionally not implemented yet.
+VYBE is a responsive academic productivity application foundation for college students. The repository is a modular monolith with a feature-oriented React client and an Express API backed by PostgreSQL. Application features and business data models are intentionally not implemented yet.
 
 ## Technology
 

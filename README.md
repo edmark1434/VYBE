@@ -41,7 +41,8 @@ Required server variables:
 Create a PostgreSQL database and set `DATABASE_URL` in `server/.env`. Migrations are JavaScript ES modules using raw SQL through `node-pg-migrate` and live in `server/migrations/`.
 
 ```sh
-npm run db:create -- <migration_name>
+npm run db:create                          # Create the database specified in server/.env (DATABASE_URL)
+npm run db:migration:create -- <name>      # Create a new migration file
 npm run db:status
 npm run db:up
 npm run db:down

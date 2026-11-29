@@ -34,7 +34,8 @@ PostgreSQL is accessed directly via `pg` without an ORM. Schema changes live in 
 Commands (run against your configured development/test `DATABASE_URL`):
 
 ```sh
-npm run db:create -- <migration_name>
+npm run db:create
+npm run db:migration:create -- <migration_name>
 npm run db:status
 npm run db:up
 npm run db:down

@@ -1,6 +1,6 @@
-# StudyMate (VYBE)
+# VYBE
 
-StudyMate is a responsive academic productivity web application for college students. It is built as a modular monolith with a feature-oriented React + Vite client and an Express + PostgreSQL API (using `pg`, `node-pg-migrate`, `Zod`, `bcrypt`, and JWT HttpOnly cookies — no ORM).
+VYBE is a responsive academic productivity web application for college students. It is built as a modular monolith with a feature-oriented React + Vite client and an Express + PostgreSQL API (using `pg`, `node-pg-migrate`, `Zod`, `bcrypt`, and JWT HttpOnly cookies — no ORM).
 
 ## Technology
 

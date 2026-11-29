@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlarmClock, BookOpen, Check, Clock3, RotateCcw, Target } from 'lucide-react'
-import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
 import { useFocus } from '../../app/providers/useFocus.js'
 import { useSettings } from '../../app/providers/useSettings.js'
-import { INITIAL_ASSIGNMENTS } from '../assignments/assignmentData.js'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
 const MODES = [
-  { id: 'focus', label: 'Focus' },
-  { id: 'short', label: 'Short break' },
-  { id: 'long', label: 'Long break' },
+  { id: 'focus', label: 'Focus', sessionType: 'focus' },
+  { id: 'short', label: 'Short break', sessionType: 'short_break' },
+  { id: 'long', label: 'Long break', sessionType: 'long_break' },
 ]
 
 function formatTime(seconds) {
@@ -18,30 +17,71 @@ function formatTime(seconds) {
   return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
 }
 
+function formatCompletedAt(isoString) {
+  if (!isoString) return ''
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(isoString))
+}
+
 function FocusPage() {
-  const { focusStats, recordFocusSession } = useFocus()
+  const {
+    focusStats,
+    error: focusError,
+    isLoading: isFocusLoading,
+    startSession,
+    finishSession,
+  } = useFocus()
   const { dailyStudyGoalMinutes, timerDurations } = useSettings()
+  const [subjects, setSubjects] = useState([])
+  const [assignments, setAssignments] = useState([])
   const [mode, setMode] = useState('focus')
   const [remainingSeconds, setRemainingSeconds] = useState(timerDurations.focus * 60)
   const [isRunning, setIsRunning] = useState(false)
   const [selectedSubjectId, setSelectedSubjectId] = useState('')
   const [selectedAssignmentId, setSelectedAssignmentId] = useState('')
+  const [activeSessionId, setActiveSessionId] = useState(null)
   const [completionMessage, setCompletionMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const activeSessionRef = useRef(null)
 
-  const selectedSubject = SUBJECTS.find((subject) => subject.id === selectedSubjectId)
-  const selectedAssignment = INITIAL_ASSIGNMENTS.find(
-    (assignment) => assignment.id === selectedAssignmentId,
-  )
+  useEffect(() => {
+    let active = true
+    async function loadLinks() {
+      try {
+        const [subjectsRes, assignmentsRes] = await Promise.all([
+          apiClient.get('/subjects'),
+          apiClient.get('/assignments'),
+        ])
+        if (!active) return
+        setSubjects(subjectsRes.data.data.subjects)
+        setAssignments(assignmentsRes.data.data.assignments)
+      } catch (requestError) {
+        if (!active) return
+        setActionError(getApiErrorMessage(requestError, 'Could not load subjects and assignments.'))
+      }
+    }
+    void loadLinks()
+    return () => {
+      active = false
+    }
+  }, [])
+
   const availableAssignments = useMemo(
-    () => INITIAL_ASSIGNMENTS.filter((assignment) => (
+    () => assignments.filter((assignment) => (
       assignment.subjectId === selectedSubjectId && assignment.status !== 'completed'
     )),
-    [selectedSubjectId],
+    [assignments, selectedSubjectId],
   )
+
   const modeDurationSeconds = timerDurations[mode] * 60
   const hasStarted = remainingSeconds > 0 && remainingSeconds < modeDurationSeconds
-  const dailyGoalProgress = dailyStudyGoalMinutes > 0
-    ? Math.min(focusStats.focusedMinutes / dailyStudyGoalMinutes, 1)
+  const effectiveGoal = focusStats.dailyFocusGoalMinutes || dailyStudyGoalMinutes
+  const dailyGoalProgress = effectiveGoal > 0
+    ? Math.min(focusStats.focusedMinutes / effectiveGoal, 1)
     : 0
 
   useEffect(() => {
@@ -51,15 +91,26 @@ function FocusPage() {
       if (remainingSeconds <= 1) {
         setRemainingSeconds(0)
         setIsRunning(false)
-        if (mode === 'focus') {
-          recordFocusSession({
-            subject: selectedSubject?.name,
-            assignment: selectedAssignment?.title,
-            minutes: timerDurations.focus,
+
+        const sessionId = activeSessionRef.current
+        activeSessionRef.current = null
+        setActiveSessionId(null)
+
+        if (sessionId) {
+          void finishSession(sessionId, {
+            status: 'completed',
+            actualDurationMinutes: timerDurations[mode],
           })
-          setCompletionMessage('Focus session complete. Nice work!')
-        } else {
-          setCompletionMessage(`${mode === 'short' ? 'Short' : 'Long'} break complete.`)
+            .then(() => {
+              setCompletionMessage(
+                mode === 'focus'
+                  ? 'Focus session complete and saved. Nice work!'
+                  : `${mode === 'short' ? 'Short' : 'Long'} break complete.`,
+              )
+            })
+            .catch((requestError) => {
+              setActionError(getApiErrorMessage(requestError, 'Session ended, but could not be saved.'))
+            })
         }
         return
       }
@@ -68,33 +119,71 @@ function FocusPage() {
     }, 1000)
 
     return () => window.clearTimeout(timerId)
-  }, [
-    isRunning,
-    mode,
-    recordFocusSession,
-    remainingSeconds,
-    selectedAssignment,
-    selectedSubject,
-    timerDurations.focus,
-  ])
+  }, [finishSession, isRunning, mode, remainingSeconds, timerDurations])
 
-  function selectMode(nextMode) {
+  async function interruptCurrentSession() {
+    const sessionId = activeSessionRef.current
+    if (!sessionId) return
+
+    activeSessionRef.current = null
+    setActiveSessionId(null)
+    const elapsedMinutes = Math.max(0, Math.round((modeDurationSeconds - remainingSeconds) / 60))
+
+    try {
+      await finishSession(sessionId, {
+        status: 'interrupted',
+        actualDurationMinutes: elapsedMinutes,
+      })
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError, 'Could not record interrupted session.'))
+    }
+  }
+
+  async function selectMode(nextMode) {
     setIsRunning(false)
+    await interruptCurrentSession()
     setMode(nextMode)
     setRemainingSeconds(timerDurations[nextMode] * 60)
     setCompletionMessage('')
+    setActionError('')
   }
 
-  function resetTimer() {
+  async function resetTimer() {
     setIsRunning(false)
+    await interruptCurrentSession()
     setRemainingSeconds(modeDurationSeconds)
     setCompletionMessage('')
+    setActionError('')
   }
 
-  function toggleTimer() {
+  async function toggleTimer() {
     if (remainingSeconds === 0) return
     setCompletionMessage('')
-    setIsRunning((running) => !running)
+    setActionError('')
+
+    if (isRunning) {
+      setIsRunning(false)
+      return
+    }
+
+    if (!activeSessionId) {
+      const modeConfig = MODES.find((item) => item.id === mode) ?? MODES[0]
+      try {
+        const session = await startSession({
+          subjectId: selectedSubjectId || null,
+          assignmentId: selectedAssignmentId || null,
+          sessionType: modeConfig.sessionType,
+          durationMinutes: timerDurations[mode],
+        })
+        activeSessionRef.current = session.id
+        setActiveSessionId(session.id)
+      } catch (requestError) {
+        setActionError(getApiErrorMessage(requestError, 'Could not start study session.'))
+        return
+      }
+    }
+
+    setIsRunning(true)
   }
 
   function handleSubjectChange(event) {
@@ -114,6 +203,12 @@ function FocusPage() {
             <p>Make this session count.</p>
           </header>
 
+          {(actionError || focusError) && (
+            <p className="api-status api-status--error" role="alert">
+              {actionError || focusError}
+            </p>
+          )}
+
           <section className="focus-timer-panel" aria-label="Pomodoro timer">
             <div className="focus-mode-switch" role="group" aria-label="Timer mode">
               {MODES.map(({ id, label }) => (
@@ -123,7 +218,7 @@ function FocusPage() {
                     ? 'focus-mode-switch__button focus-mode-switch__button--active'
                     : 'focus-mode-switch__button'}
                   key={id}
-                  onClick={() => selectMode(id)}
+                  onClick={() => void selectMode(id)}
                   type="button"
                 >
                   {label}
@@ -149,7 +244,7 @@ function FocusPage() {
               <button
                 className="memphis-button focus-start-button"
                 disabled={remainingSeconds === 0}
-                onClick={toggleTimer}
+                onClick={() => void toggleTimer()}
                 type="button"
               >
                 {isRunning ? 'Pause session' : hasStarted ? 'Resume session' : 'Start session'}
@@ -157,7 +252,7 @@ function FocusPage() {
               <button
                 aria-label="Reset timer"
                 className="focus-reset-button"
-                onClick={resetTimer}
+                onClick={() => void resetTimer()}
                 type="button"
               >
                 <RotateCcw size={17} aria-hidden="true" />
@@ -174,13 +269,14 @@ function FocusPage() {
                 <span><BookOpen size={16} aria-hidden="true" /> Studying</span>
                 <select
                   aria-label="Select subject"
+                  disabled={Boolean(activeSessionId)}
                   onChange={handleSubjectChange}
                   value={selectedSubjectId}
                 >
-                  <option value="">Select subject</option>
-                  {SUBJECTS.map((subject) => (
+                  <option value="">Independent study</option>
+                  {subjects.map((subject) => (
                     <option key={subject.id} value={subject.id}>
-                      {subject.code} · {subject.name}
+                      {subject.subjectCode} · {subject.subjectName}
                     </option>
                   ))}
                 </select>
@@ -190,7 +286,7 @@ function FocusPage() {
                 <span><Check size={16} aria-hidden="true" /> Assignment</span>
                 <select
                   aria-label="Select assignment"
-                  disabled={!selectedSubjectId}
+                  disabled={!selectedSubjectId || Boolean(activeSessionId)}
                   onChange={(event) => setSelectedAssignmentId(event.target.value)}
                   value={selectedAssignmentId}
                 >
@@ -220,7 +316,7 @@ function FocusPage() {
             </article>
             <article className="focus-stat-card focus-stat-card--yellow">
               <span><Target size={17} aria-hidden="true" /> Daily goal</span>
-              <strong>{focusStats.focusedMinutes}<small> / {dailyStudyGoalMinutes} min</small></strong>
+              <strong>{focusStats.focusedMinutes}<small> / {effectiveGoal} min</small></strong>
               <div
                 aria-label={`Daily goal ${Math.round(dailyGoalProgress * 100)} percent complete`}
                 className="focus-goal-track"
@@ -243,17 +339,21 @@ function FocusPage() {
               <AlarmClock size={23} aria-hidden="true" />
             </div>
 
-            {focusStats.recentSessions.length > 0 ? (
+            {isFocusLoading ? (
+              <p className="focus-history-empty" role="status">Loading focus history...</p>
+            ) : focusStats.recentSessions.length > 0 ? (
               <ul className="focus-history-list">
                 {focusStats.recentSessions.map((session) => (
                   <li className="focus-history-item" key={session.id}>
                     <span aria-hidden="true" className="focus-history-item__marker" />
                     <div className="focus-history-item__details">
-                      <strong>{session.subject}</strong>
-                      {session.assignment && <span>{session.assignment}</span>}
+                      <strong>{session.subjectName || 'Independent study'}</strong>
+                      {session.assignmentTitle && <span>{session.assignmentTitle}</span>}
                     </div>
-                    <span className="focus-history-item__duration">{session.minutes} min</span>
-                    <time>{session.completedAt}</time>
+                    <span className="focus-history-item__duration">
+                      {session.actualDurationMinutes} min · {session.status}
+                    </span>
+                    <time>{formatCompletedAt(session.endedAt)}</time>
                   </li>
                 ))}
               </ul>
@@ -261,8 +361,6 @@ function FocusPage() {
               <p className="focus-history-empty">Completed focus sessions will show up here.</p>
             )}
           </section>
-
-          <p className="focus-preview-note">Focus stats are kept in this preview session and are not synced to an account.</p>
         </div>
       </main>
     </div>

@@ -1,12 +1,12 @@
-# StudyMate
+# StudyMate (VYBE)
 
-StudyMate is a responsive academic productivity application foundation for college students. The repository is a modular monolith with a feature-oriented React client and an Express API backed by PostgreSQL. Application features and business data models are intentionally not implemented yet.
+StudyMate is a responsive academic productivity web application for college students. It is built as a modular monolith with a feature-oriented React + Vite client and an Express + PostgreSQL API (using `pg`, `node-pg-migrate`, `Zod`, `bcrypt`, and JWT HttpOnly cookies — no ORM).
 
 ## Technology
 
 - **Client:** React, Vite, JavaScript ES modules, Tailwind CSS, React Router, Axios, Lucide React
 - **Server:** Node.js, Express, PostgreSQL (`pg`), node-pg-migrate, Zod, bcrypt, jsonwebtoken
-- **Tooling:** npm workspaces, Nodemon, Concurrently, ESLint
+- **Tooling:** npm workspaces, Nodemon, Concurrently, ESLint, Node Test Runner
 
 ## Requirements
 
@@ -30,39 +30,40 @@ Required server variables:
 | `NODE_ENV` | `development`, `test`, or `production` |
 | `PORT` | Express listening port |
 | `DATABASE_URL` | PostgreSQL connection string |
-| `JWT_SECRET` | Secret of at least 32 characters reserved for future auth integration |
-| `JWT_EXPIRES_IN` | JWT lifetime setting reserved for future auth integration |
-| `CLIENT_URL` | Allowed browser origin for CORS |
+| `JWT_SECRET` | Random secret of at least 32 characters for signing session JWTs |
+| `JWT_EXPIRES_IN` | JWT lifetime (e.g., `1d`) |
+| `CLIENT_URL` | Allowed browser origin for CORS and CSRF origin checks |
 
-`VITE_API_URL` is optional and may be set in `client/.env`; it defaults to `/api`. Never put backend secrets in client environment files.
+`VITE_API_URL` is optional and may be set in `client/.env`; it defaults to `/api` (proxied to `http://localhost:3000` in Vite dev mode). Never put backend secrets in client environment files.
 
-## Database setup
+## Database setup & migrations
 
-Create a PostgreSQL database and set `DATABASE_URL` in `server/.env`. Migrations are JavaScript ES modules using raw SQL through node-pg-migrate and live in `server/migrations/`.
+Create a PostgreSQL database and set `DATABASE_URL` in `server/.env`. Migrations are JavaScript ES modules using raw SQL through `node-pg-migrate` and live in `server/migrations/`.
 
 ```sh
-npm run db:create -- initial_schema
+npm run db:create -- <migration_name>
 npm run db:status
 npm run db:up
 npm run db:down
 ```
 
-`db:down` rolls back one migration. Production migration commands use the same scripts against the production `DATABASE_URL` supplied by the deployment environment; do not rely on a checked-in or developer `.env` file in production. Review migrations before applying or rolling them back.
+`db:down` rolls back one migration. For production, set `NODE_ENV=production` and provide the deployment `DATABASE_URL`, then run `npm run db:up:production` or `npm run db:down:production`.
 
-The installed stable node-pg-migrate CLI does not provide a `status` action, so `db:status` is a small read-only helper that compares migration files with the default migration history table. It requires a working `DATABASE_URL`.
-
-## Development
+## Development, Build & Tests
 
 ```sh
-
-For production, set `NODE_ENV=production` and provide the deployment `DATABASE_URL`, then run `npm run db:up:production` or `npm run db:down:production`.sh
-npm run dev
-npm run dev:client
-npm run dev:server
-npm run build
-npm run lint
+npm run dev          # Start client (5173) and server (3000) together
+npm run dev:client   # Start Vite client only
+npm run dev:server   # Start Express API only
+npm run lint         # Run ESLint across both workspaces
+npm run build        # Typecheck/build client and syntax-check server
+npm test             # Run server unit tests (and DB integration tests when TEST_DATABASE_URL is set)
 ```
 
-The client runs on Vite's default development port (`5173`); the API defaults to `http://localhost:3000/api`. The API health check is `GET /api/health`.
+To run database-backed integration tests against a disposable PostgreSQL database:
+
+```sh
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/studymate_test npm test
+```
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md), [docs/API.md](./docs/API.md), [docs/DESIGN_RULES.md](./docs/DESIGN_RULES.md), and [SKILLS.md](./SKILLS.md) for project conventions.

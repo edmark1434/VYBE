@@ -1,16 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
-export default function ExaminationModal({ examination, onClose, onSave }) {
+const EXAM_TYPES = [
+  { value: 'quiz', label: 'Quiz' },
+  { value: 'midterm', label: 'Midterm examination' },
+  { value: 'final', label: 'Final examination' },
+]
+
+function extractLocalDate(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function extractLocalTime(isoString) {
+  if (!isoString) return '09:00'
+  const date = new Date(isoString)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+function combineDateAndTimeToIso(dateValue, timeValue) {
+  const [year, month, day] = dateValue.split('-').map(Number)
+  const [hours, minutes] = timeValue.split(':').map(Number)
+  return new Date(year, month - 1, day, hours, minutes, 0).toISOString()
+}
+
+export default function ExaminationModal({ examination, subjects, onClose, onSaved }) {
   const dialogRef = useRef(null)
   const [title, setTitle] = useState(examination?.title ?? '')
-  const [subjectId, setSubjectId] = useState(examination?.subjectId ?? SUBJECTS[0]?.id ?? '')
-  const [date, setDate] = useState(examination?.date ?? '')
-  const [time, setTime] = useState(examination?.time ?? '09:00')
-  const [type, setType] = useState(examination?.type ?? 'Midterm examination')
+  const [subjectId, setSubjectId] = useState(examination?.subjectId ?? subjects[0]?.id ?? '')
+  const [date, setDate] = useState(extractLocalDate(examination?.examDate))
+  const [time, setTime] = useState(extractLocalTime(examination?.examDate))
+  const [examType, setExamType] = useState(examination?.examType ?? 'midterm')
   const [location, setLocation] = useState(examination?.location ?? '')
-  const [description, setDescription] = useState(examination?.description ?? '')
+  const [coverage, setCoverage] = useState(examination?.coverage ?? '')
+  const [notes, setNotes] = useState(examination?.notes ?? '')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -22,19 +54,38 @@ export default function ExaminationModal({ examination, onClose, onSave }) {
     }
   }, [])
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    onSave({
-      id: examination?.id ?? `examination-${Date.now()}`,
-      title: title.trim(),
-      subjectId,
-      date,
-      time,
-      type,
-      location: location.trim(),
-      description: description.trim(),
-      status: examination?.status ?? 'upcoming',
-    })
+    setError('')
+
+    if (!subjectId) {
+      setError('Add a subject first before scheduling an examination.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const payload = {
+        title: title.trim(),
+        subjectId,
+        examType,
+        examDate: combineDateAndTimeToIso(date, time),
+        location: location.trim() || null,
+        coverage: coverage.trim() || null,
+        notes: notes.trim() || null,
+      }
+
+      const response = examination
+        ? await apiClient.patch(`/examinations/${examination.id}`, payload)
+        : await apiClient.post('/examinations', payload)
+
+      onSaved(response.data.data.examination)
+      onClose()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not save examination.'))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -91,30 +142,29 @@ export default function ExaminationModal({ examination, onClose, onSave }) {
           <label className="examination-form-field">
             <span>Subject</span>
             <select
+              disabled={subjects.length === 0}
               onChange={(event) => setSubjectId(event.target.value)}
               required
               value={subjectId}
             >
-              {SUBJECTS.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.code} — {subject.name}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">No subjects available</option>
+              ) : (
+                subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.subjectCode} — {subject.subjectName}
+                  </option>
+                ))
+              )}
             </select>
           </label>
 
           <label className="examination-form-field">
             <span>Exam type</span>
-            <select onChange={(event) => setType(event.target.value)} value={type}>
-              {[
-                'Midterm examination',
-                'Final examination',
-                'Practical examination',
-                'Written examination',
-                'Quiz',
-                'Oral examination',
-                'Other',
-              ].map((option) => <option key={option} value={option}>{option}</option>)}
+            <select onChange={(event) => setExamType(event.target.value)} value={examType}>
+              {EXAM_TYPES.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
             </select>
           </label>
 
@@ -143,6 +193,7 @@ export default function ExaminationModal({ examination, onClose, onSave }) {
             <span>Location</span>
             <input
               autoComplete="off"
+              maxLength={120}
               onChange={(event) => setLocation(event.target.value)}
               placeholder="e.g. Room 201"
               value={location}
@@ -150,23 +201,49 @@ export default function ExaminationModal({ examination, onClose, onSave }) {
           </label>
 
           <label className="examination-form-field examination-form-field--wide">
-            <span>Description or coverage</span>
+            <span>Coverage</span>
             <textarea
-              maxLength={1000}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Add topics, chapters, or notes"
-              rows="3"
-              value={description}
+              maxLength={2000}
+              onChange={(event) => setCoverage(event.target.value)}
+              placeholder="Topics or chapters covered"
+              rows="2"
+              value={coverage}
             />
           </label>
+
+          <label className="examination-form-field examination-form-field--wide">
+            <span>Notes (optional)</span>
+            <textarea
+              maxLength={2000}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Bring calculator, review formulas, etc."
+              rows="2"
+              value={notes}
+            />
+          </label>
+
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
 
         <footer className="examination-modal__actions">
-          <button className="memphis-button memphis-button--secondary" onClick={onClose} type="button">
+          <button
+            className="memphis-button memphis-button--secondary"
+            disabled={isSubmitting}
+            onClick={onClose}
+            type="button"
+          >
             Cancel
           </button>
-          <button className="memphis-button" type="submit">
-            {examination ? 'Save changes' : 'Add examination'}
+          <button
+            className="memphis-button"
+            disabled={isSubmitting || subjects.length === 0}
+            type="submit"
+          >
+            {isSubmitting ? 'Saving...' : examination ? 'Save changes' : 'Add examination'}
           </button>
         </footer>
       </form>

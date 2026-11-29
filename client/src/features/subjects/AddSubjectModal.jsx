@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
-const days = [
-  { label: 'M', name: 'Monday' },
-  { label: 'T', name: 'Tuesday' },
-  { label: 'W', name: 'Wednesday' },
-  { label: 'TH', name: 'Thursday' },
-  { label: 'F', name: 'Friday' },
-  { label: 'S', name: 'Saturday' },
+const DAYS = [
+  { label: 'M', name: 'Monday', dayOfWeek: 1 },
+  { label: 'T', name: 'Tuesday', dayOfWeek: 2 },
+  { label: 'W', name: 'Wednesday', dayOfWeek: 3 },
+  { label: 'TH', name: 'Thursday', dayOfWeek: 4 },
+  { label: 'F', name: 'Friday', dayOfWeek: 5 },
+  { label: 'S', name: 'Saturday', dayOfWeek: 6 },
 ]
 
-const colors = [
+const COLORS = [
   { name: 'Pink', value: 'pink', background: 'var(--memphis-pink)' },
   { name: 'Yellow', value: 'yellow', background: 'var(--memphis-yellow)' },
   { name: 'Teal', value: 'teal', background: 'var(--memphis-teal)' },
@@ -42,20 +43,20 @@ function MeetingFields({ meeting, index, onChange, onRemove }) {
       <div className="subject-meeting__days">
         <span className="subject-form__label">Days</span>
         <div className="subject-day-picker">
-          {days.map((day) => {
+          {DAYS.map((day) => {
             const inputId = `meeting-${meeting.id}-${day.name.toLowerCase()}`
 
             return (
               <label className="subject-day-picker__option" htmlFor={inputId} key={day.name}>
                 <input
-                  checked={meeting.selectedDays.includes(day.name)}
+                  checked={meeting.selectedDays.includes(day.dayOfWeek)}
                   id={inputId}
                   aria-label={day.name}
                   onChange={() => onChange({
                     ...meeting,
-                    selectedDays: meeting.selectedDays.includes(day.name)
-                      ? meeting.selectedDays.filter((selectedDay) => selectedDay !== day.name)
-                      : [...meeting.selectedDays, day.name],
+                    selectedDays: meeting.selectedDays.includes(day.dayOfWeek)
+                      ? meeting.selectedDays.filter((selectedDay) => selectedDay !== day.dayOfWeek)
+                      : [...meeting.selectedDays, day.dayOfWeek],
                   })}
                   type="checkbox"
                 />
@@ -88,12 +89,20 @@ function MeetingFields({ meeting, index, onChange, onRemove }) {
   )
 }
 
-export default function AddSubjectModal({ onClose }) {
+export default function AddSubjectModal({ onClose, onCreated }) {
   const dialogRef = useRef(null)
+  const [subjectName, setSubjectName] = useState('')
+  const [subjectCode, setSubjectCode] = useState('')
+  const [units, setUnits] = useState('')
+  const [instructor, setInstructor] = useState('')
+  const [room, setRoom] = useState('')
+  const [semester, setSemester] = useState('2nd Semester')
+  const [academicYear, setAcademicYear] = useState('2026-2027')
   const [meetings, setMeetings] = useState([createMeeting(1)])
   const [nextMeetingId, setNextMeetingId] = useState(2)
   const [selectedColor, setSelectedColor] = useState('yellow')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -120,9 +129,48 @@ export default function AddSubjectModal({ onClose }) {
     setMeetings((currentMeetings) => currentMeetings.filter(({ id }) => id !== meetingId))
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    setNotice('Preview only — subject details haven’t been saved.')
+    setError('')
+
+    const schedules = []
+    for (const meeting of meetings) {
+      if (meeting.selectedDays.length === 0) continue
+      if (meeting.endTime <= meeting.startTime) {
+        setError('Each class meeting end time must be later than its start time.')
+        return
+      }
+      for (const dayOfWeek of meeting.selectedDays) {
+        schedules.push({
+          dayOfWeek,
+          startTime: meeting.startTime,
+          endTime: meeting.endTime,
+          room: room.trim() || null,
+        })
+      }
+    }
+
+    setIsSubmitting(true)
+    try {
+      const response = await apiClient.post('/subjects', {
+        subjectName: subjectName.trim(),
+        subjectCode: subjectCode.trim(),
+        units: units === '' ? null : Number(units),
+        instructor: instructor.trim() || null,
+        room: room.trim() || null,
+        semester,
+        academicYear: academicYear.trim(),
+        color: selectedColor,
+        schedules,
+      })
+
+      onCreated(response.data.data.subject)
+      onClose()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not save subject.'))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -146,9 +194,9 @@ export default function AddSubjectModal({ onClose }) {
     >
       <div className="add-subject-modal__header">
         <div>
-          <span className="subject-detail-eyebrow">CONCEPTUAL MODAL PREVIEW</span>
+          <span className="subject-detail-eyebrow">NEW COURSE</span>
           <h2 id="add-subject-title">Add new subject</h2>
-          <p>Add a subject to your study space.</p>
+          <p>Add a subject and its class meetings to your study space.</p>
         </div>
         <button className="add-subject-modal__close" onClick={onClose} type="button">
           <X size={17} aria-hidden="true" />
@@ -163,15 +211,40 @@ export default function AddSubjectModal({ onClose }) {
             <div className="subject-form-grid">
               <label className="subject-form__field subject-form__field--wide">
                 <span className="subject-form__label">Subject name <span aria-hidden="true">*</span></span>
-                <input autoComplete="off" name="name" placeholder="e.g. Database Management" required />
+                <input
+                  autoComplete="off"
+                  maxLength={120}
+                  name="name"
+                  onChange={(event) => setSubjectName(event.target.value)}
+                  placeholder="e.g. Database Management"
+                  required
+                  value={subjectName}
+                />
               </label>
               <label className="subject-form__field">
                 <span className="subject-form__label">Subject code <span aria-hidden="true">*</span></span>
-                <input autoComplete="off" name="code" placeholder="IT 301" required />
+                <input
+                  autoComplete="off"
+                  maxLength={30}
+                  name="code"
+                  onChange={(event) => setSubjectCode(event.target.value)}
+                  placeholder="IT 301"
+                  required
+                  value={subjectCode}
+                />
               </label>
               <label className="subject-form__field">
                 <span className="subject-form__label">Units</span>
-                <input max="10" min="1" name="units" placeholder="3" type="number" />
+                <input
+                  max="30"
+                  min="0.5"
+                  name="units"
+                  onChange={(event) => setUnits(event.target.value)}
+                  placeholder="3"
+                  step="0.5"
+                  type="number"
+                  value={units}
+                />
               </label>
             </div>
           </fieldset>
@@ -181,15 +254,34 @@ export default function AddSubjectModal({ onClose }) {
             <div className="subject-form-grid">
               <label className="subject-form__field">
                 <span className="subject-form__label">Professor / Instructor</span>
-                <input autoComplete="off" name="professor" placeholder="Enter instructor name" />
+                <input
+                  autoComplete="off"
+                  maxLength={120}
+                  name="professor"
+                  onChange={(event) => setInstructor(event.target.value)}
+                  placeholder="Enter instructor name"
+                  value={instructor}
+                />
               </label>
               <label className="subject-form__field">
                 <span className="subject-form__label">Room</span>
-                <input autoComplete="off" name="room" placeholder="Laboratory 2" />
+                <input
+                  autoComplete="off"
+                  maxLength={80}
+                  name="room"
+                  onChange={(event) => setRoom(event.target.value)}
+                  placeholder="Laboratory 2"
+                  value={room}
+                />
               </label>
               <label className="subject-form__field">
                 <span className="subject-form__label">Semester <span aria-hidden="true">*</span></span>
-                <select defaultValue="2nd Semester" name="semester" required>
+                <select
+                  name="semester"
+                  onChange={(event) => setSemester(event.target.value)}
+                  required
+                  value={semester}
+                >
                   <option value="1st Semester">1st Semester</option>
                   <option value="2nd Semester">2nd Semester</option>
                   <option value="Summer">Summer</option>
@@ -199,11 +291,13 @@ export default function AddSubjectModal({ onClose }) {
                 <span className="subject-form__label">Academic year <span aria-hidden="true">*</span></span>
                 <input
                   autoComplete="off"
-                  defaultValue="2026-2027"
+                  maxLength={20}
                   name="academicYear"
+                  onChange={(event) => setAcademicYear(event.target.value)}
                   pattern="[0-9]{4}-[0-9]{4}"
                   placeholder="2026-2027"
                   required
+                  value={academicYear}
                 />
               </label>
             </div>
@@ -237,7 +331,7 @@ export default function AddSubjectModal({ onClose }) {
           <fieldset className="subject-form-section subject-color-section">
             <legend>Subject color</legend>
             <div className="subject-color-picker">
-              {colors.map((color) => (
+              {COLORS.map((color) => (
                 <label className="subject-color-picker__option" key={color.name}>
                   <input
                     checked={selectedColor === color.value}
@@ -257,17 +351,25 @@ export default function AddSubjectModal({ onClose }) {
             </div>
           </fieldset>
 
-          <p className="add-subject-form__preview-note">
-            Example values are illustrative. This preview does not save subject records.
-          </p>
-          {notice && <p className="add-subject-form__notice" role="status">{notice}</p>}
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
 
         <div className="add-subject-form__actions">
-          <button className="memphis-button memphis-button--secondary" onClick={onClose} type="button">
+          <button
+            className="memphis-button memphis-button--secondary"
+            disabled={isSubmitting}
+            onClick={onClose}
+            type="button"
+          >
             Cancel
           </button>
-          <button className="memphis-button" type="submit">Save subject</button>
+          <button className="memphis-button" disabled={isSubmitting} type="submit">
+            {isSubmitting ? 'Saving...' : 'Save subject'}
+          </button>
         </div>
       </form>
     </dialog>

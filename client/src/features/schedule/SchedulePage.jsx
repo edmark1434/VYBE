@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarDays,
   ChevronLeft,
@@ -9,9 +9,13 @@ import {
   Plus,
 } from 'lucide-react'
 import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 import ClassModal from './ClassModal.jsx'
-import { INITIAL_CLASSES, SCHEDULE_DAYS } from './scheduleData.js'
+import {
+  SCHEDULE_DAYS,
+  WEEKDAY_SCHEDULE_DAYS,
+  formatTime12Hour,
+} from './scheduleData.js'
 
 const GRID_START_HOUR = 7
 const GRID_END_HOUR = 19
@@ -20,6 +24,11 @@ const HOURS = Array.from(
   { length: GRID_END_HOUR - GRID_START_HOUR },
   (_, index) => GRID_START_HOUR + index,
 )
+
+function toIsoDayOfWeek(date) {
+  const day = date.getDay()
+  return day === 0 ? 7 : day
+}
 
 function getMonday(date) {
   const monday = new Date(date)
@@ -56,21 +65,10 @@ function shiftMonth(date, amount) {
 }
 
 function getDayClasses(classes, date) {
+  const isoDay = toIsoDayOfWeek(date)
   return classes
-    .filter((item) => item.dayOfWeek === date.getDay())
+    .filter((item) => item.dayOfWeek === isoDay)
     .sort((first, second) => first.startTime.localeCompare(second.startTime))
-}
-
-function getSubject(subjectId) {
-  return SUBJECTS.find((subject) => subject.id === subjectId)
-}
-
-function formatTime(time) {
-  const [hours, minutes] = time.split(':').map(Number)
-  return new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(2000, 0, 1, hours, minutes))
 }
 
 function formatHour(hour) {
@@ -145,7 +143,7 @@ function ScheduleBoard({ classes, dates, selectedDate, onSelectDate, onEditClass
           <div className="schedule-board__main">
             <div className="schedule-day-headings">
               {dates.map((date) => {
-                const day = SCHEDULE_DAYS.find(({ value }) => value === date.getDay())
+                const day = SCHEDULE_DAYS.find(({ value }) => value === toIsoDayOfWeek(date))
 
                 return (
                   <button
@@ -172,29 +170,26 @@ function ScheduleBoard({ classes, dates, selectedDate, onSelectDate, onEditClass
                     {HOURS.map((hour) => <span key={hour} />)}
                   </div>
                   {dayClasses[index].map((item) => {
-                    const subject = getSubject(item.subjectId)
-                    if (!subject) return null
-
                     const start = minutesFromMidnight(item.startTime)
                     const duration = minutesFromMidnight(item.endTime) - start
                     const top = ((start - GRID_START_HOUR * 60) / 60) * HOUR_HEIGHT_REM
-                    const height = (duration / 60) * HOUR_HEIGHT_REM
+                    const height = Math.max((duration / 60) * HOUR_HEIGHT_REM, 2)
 
                     return (
                       <button
-                        aria-label={`Edit ${subject.name}, ${formatTime(item.startTime)} to ${formatTime(item.endTime)}, ${item.room || 'location not set'}`}
-                        className={`schedule-event schedule-event--${subject.tone}`}
+                        aria-label={`Edit ${item.subjectName}, ${formatTime12Hour(item.startTime)} to ${formatTime12Hour(item.endTime)}, ${item.room || 'location not set'}`}
+                        className={`schedule-event schedule-event--${item.subjectColor || 'yellow'}`}
                         key={item.id}
                         onClick={() => onEditClass(item)}
                         style={{
                           height: `${height}rem`,
-                          top: `${top}rem`,
+                          top: `${Math.max(top, 0)}rem`,
                         }}
                         type="button"
                       >
-                        <strong>{subject.code}</strong>
-                        <span>{subject.name}</span>
-                        <small>{formatTime(item.startTime)}</small>
+                        <strong>{item.subjectCode}</strong>
+                        <span>{item.subjectName}</span>
+                        <small>{formatTime12Hour(item.startTime)}</small>
                       </button>
                     )
                   })}
@@ -205,7 +200,7 @@ function ScheduleBoard({ classes, dates, selectedDate, onSelectDate, onEditClass
         </div>
       </div>
       <p className="schedule-board__hint">
-        Select a day to see its classes. Select a class to edit its details.
+        Select a day to see its classes. Select a class to edit or remove it.
       </p>
     </section>
   )
@@ -217,7 +212,7 @@ function MonthBoard({ classes, selectedDate, onSelectDate }) {
   return (
     <section className="schedule-month" aria-label="Monthly timetable">
       <div className="schedule-month__weekdays">
-        {SCHEDULE_DAYS.map((day) => <span key={day.value}>{day.short}</span>)}
+        {WEEKDAY_SCHEDULE_DAYS.map((day) => <span key={day.value}>{day.short}</span>)}
       </div>
       <div className="schedule-month__grid">
         {dates.map((date) => {
@@ -241,19 +236,14 @@ function MonthBoard({ classes, selectedDate, onSelectDate }) {
             >
               <span className="schedule-month__date">{date.getDate()}</span>
               <span className="schedule-month__events">
-                {dateClasses.slice(0, 2).map((item) => {
-                  const subject = getSubject(item.subjectId)
-                  if (!subject) return null
-
-                  return (
-                    <span
-                      className={`schedule-month__event schedule-month__event--${subject.tone}`}
-                      key={item.id}
-                    >
-                      {subject.code}
-                    </span>
-                  )
-                })}
+                {dateClasses.slice(0, 2).map((item) => (
+                  <span
+                    className={`schedule-month__event schedule-month__event--${item.subjectColor || 'yellow'}`}
+                    key={item.id}
+                  >
+                    {item.subjectCode}
+                  </span>
+                ))}
                 {dateClasses.length > 2 && (
                   <span className="schedule-month__more">+{dateClasses.length - 2} more</span>
                 )}
@@ -276,43 +266,40 @@ function DayClasses({ classes, date, onEditClass }) {
       <div className="schedule-section-heading">
         <div>
           <span className="schedule-eyebrow">{isToday ? 'ON YOUR SCHEDULE TODAY' : 'YOUR WEEK AT A GLANCE'}</span>
-          <h2 id="schedule-day-list-title">{isToday ? <>Today&apos;s classes</> : `Classes · ${formatLongDate(date)}`}</h2>
+          <h2 id="schedule-day-list-title">
+            {isToday ? <>Today&apos;s classes</> : `Classes · ${formatLongDate(date)}`}
+          </h2>
         </div>
         <CalendarDays size={23} aria-hidden="true" />
       </div>
 
       {items.length > 0 ? (
         <ul className="schedule-class-list">
-          {items.map((item) => {
-            const subject = getSubject(item.subjectId)
-            if (!subject) return null
-
-            return (
-              <li key={item.id}>
-                <button
-                  aria-label={`Edit ${subject.name}, ${formatTime(item.startTime)}`}
-                  className="schedule-class-row"
-                  onClick={() => onEditClass(item)}
-                  type="button"
-                >
-                  <span className={`schedule-class-row__marker schedule-class-row__marker--${subject.tone}`} />
-                  <span className="schedule-class-row__time">
-                    <Clock3 size={16} aria-hidden="true" />
-                    {formatTime(item.startTime)} – {formatTime(item.endTime)}
-                  </span>
-                  <span className="schedule-class-row__subject">
-                    <strong>{subject.name}</strong>
-                    <span>{subject.code}</span>
-                  </span>
-                  <span className="schedule-class-row__room">
-                    <MapPin size={15} aria-hidden="true" />
-                    {item.room || 'Location not set'}
-                  </span>
-                  <Pencil className="schedule-class-row__edit" size={17} aria-hidden="true" />
-                </button>
-              </li>
-            )
-          })}
+          {items.map((item) => (
+            <li key={item.id}>
+              <button
+                aria-label={`Edit ${item.subjectName}, ${formatTime12Hour(item.startTime)}`}
+                className="schedule-class-row"
+                onClick={() => onEditClass(item)}
+                type="button"
+              >
+                <span className={`schedule-class-row__marker schedule-class-row__marker--${item.subjectColor || 'yellow'}`} />
+                <span className="schedule-class-row__time">
+                  <Clock3 size={16} aria-hidden="true" />
+                  {formatTime12Hour(item.startTime)} – {formatTime12Hour(item.endTime)}
+                </span>
+                <span className="schedule-class-row__subject">
+                  <strong>{item.subjectName}</strong>
+                  <span>{item.subjectCode}</span>
+                </span>
+                <span className="schedule-class-row__room">
+                  <MapPin size={15} aria-hidden="true" />
+                  {item.room || 'Location not set'}
+                </span>
+                <Pencil className="schedule-class-row__edit" size={17} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
         </ul>
       ) : (
         <div className="schedule-empty">
@@ -324,44 +311,68 @@ function DayClasses({ classes, date, onEditClass }) {
 }
 
 export default function SchedulePage() {
-  const [classes, setClasses] = useState(INITIAL_CLASSES)
+  const [subjects, setSubjects] = useState([])
+  const [classes, setClasses] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [view, setView] = useState('week')
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [editingClass, setEditingClass] = useState(null)
   const [isAddingClass, setIsAddingClass] = useState(false)
 
+  useEffect(() => {
+    let active = true
+
+    Promise.all([apiClient.get('/subjects'), apiClient.get('/schedules')])
+      .then(([subjectsRes, schedulesRes]) => {
+        if (!active) return
+        setSubjects(subjectsRes.data.data.subjects)
+        setClasses(schedulesRes.data.data.schedules)
+        setError('')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setError(getApiErrorMessage(requestError, 'Could not load your schedule.'))
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   const weekDates = useMemo(() => {
     const monday = getMonday(selectedDate)
-    return SCHEDULE_DAYS.map((day) => addDays(monday, day.value - 1))
+    return WEEKDAY_SCHEDULE_DAYS.map((day) => addDays(monday, day.value - 1))
   }, [selectedDate])
 
-  const defaultDay = SCHEDULE_DAYS.some(({ value }) => value === selectedDate.getDay())
-    ? selectedDate.getDay()
-    : SCHEDULE_DAYS[0].value
+  const defaultDay = toIsoDayOfWeek(selectedDate)
 
   function changeRange(direction) {
     if (view === 'day') {
       setSelectedDate((currentDate) => addDays(currentDate, direction))
       return
     }
-
     if (view === 'month') {
       setSelectedDate((currentDate) => shiftMonth(currentDate, direction))
       return
     }
-
     setSelectedDate((currentDate) => addDays(currentDate, direction * 7))
   }
 
-  function saveClass(updatedClass) {
+  function handleSavedClass(savedClass) {
     setClasses((currentClasses) => {
-      const exists = currentClasses.some(({ id }) => id === updatedClass.id)
+      const exists = currentClasses.some(({ id }) => id === savedClass.id)
       return exists
-        ? currentClasses.map((item) => item.id === updatedClass.id ? updatedClass : item)
-        : [...currentClasses, updatedClass]
+        ? currentClasses.map((item) => (item.id === savedClass.id ? savedClass : item))
+        : [...currentClasses, savedClass]
     })
-    setEditingClass(null)
-    setIsAddingClass(false)
+  }
+
+  function handleDeletedClass(scheduleId) {
+    setClasses((currentClasses) => currentClasses.filter(({ id }) => id !== scheduleId))
   }
 
   function selectDay(date) {
@@ -369,9 +380,7 @@ export default function SchedulePage() {
     setView('day')
   }
 
-  const displayedDates = view === 'day'
-    ? [selectedDate]
-    : weekDates
+  const displayedDates = view === 'day' ? [selectedDate] : weekDates
 
   return (
     <div className="schedule-page">
@@ -387,13 +396,27 @@ export default function SchedulePage() {
             </div>
             <button
               className="memphis-button schedule-add-button"
+              disabled={subjects.length === 0}
               onClick={() => setIsAddingClass(true)}
+              title={subjects.length === 0 ? 'Add a subject first' : undefined}
               type="button"
             >
               <Plus size={19} aria-hidden="true" />
               Add class
             </button>
           </header>
+
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {!isLoading && subjects.length === 0 && (
+            <p className="api-status api-status--info">
+              Add a subject on the Subjects page first so you can schedule its class meetings.
+            </p>
+          )}
 
           <section className="schedule-toolbar" aria-label="Schedule controls">
             <div className="schedule-view-switch" aria-label="Schedule view" role="group">
@@ -450,7 +473,9 @@ export default function SchedulePage() {
             </div>
           </section>
 
-          {view === 'month' ? (
+          {isLoading ? (
+            <p className="schedule-empty" role="status">Loading your schedule...</p>
+          ) : view === 'month' ? (
             <MonthBoard
               classes={classes}
               onSelectDate={selectDay}
@@ -466,15 +491,13 @@ export default function SchedulePage() {
             />
           )}
 
-          <DayClasses
-            classes={classes}
-            date={selectedDate}
-            onEditClass={setEditingClass}
-          />
-
-          <p className="schedule-preview-note">
-            Sample timetable. Class changes are temporary and won&apos;t be saved after refresh.
-          </p>
+          {!isLoading && (
+            <DayClasses
+              classes={classes}
+              date={selectedDate}
+              onEditClass={setEditingClass}
+            />
+          )}
         </div>
       </main>
 
@@ -486,7 +509,9 @@ export default function SchedulePage() {
             setEditingClass(null)
             setIsAddingClass(false)
           }}
-          onSave={saveClass}
+          onDeleted={handleDeletedClass}
+          onSaved={handleSavedClass}
+          subjects={subjects}
         />
       )}
     </div>

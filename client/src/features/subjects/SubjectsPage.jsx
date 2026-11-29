@@ -1,31 +1,35 @@
-import { useMemo, useState } from 'react'
-import { BookOpen, CalendarDays, Clock3, FileText, Plus, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { BookOpen, Clock3, Plus, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import AddSubjectModal from './AddSubjectModal.jsx'
 import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
-import { SUBJECTS, SUBJECT_ACTIVITY } from './subjectData.js'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
+import { formatSubjectScheduleSummary } from '../schedule/scheduleData.js'
+import AddSubjectModal from './AddSubjectModal.jsx'
 
 function SubjectCard({ subject }) {
   return (
-    <article className={`subject-card subject-card--${subject.tone}`}>
+    <article className={`subject-card subject-card--${subject.color || 'yellow'}`}>
       <Link
-        aria-label={`View ${subject.code} ${subject.name}`}
+        aria-label={`View ${subject.subjectCode} ${subject.subjectName}`}
         className="subject-card__link"
         to={`/subjects/${subject.id}`}
       >
         <div className="subject-card__topline">
-          <span className="subject-card__code">{subject.code}</span>
+          <span className="subject-card__code">{subject.subjectCode}</span>
           <BookOpen size={22} aria-hidden="true" />
         </div>
-        <h2>{subject.name}</h2>
+        <h2>{subject.subjectName}</h2>
         <div className="subject-card__details">
           <div>
             <span className="subject-card__label">Professor</span>
-            <strong>{subject.professor}</strong>
+            <strong>{subject.instructor || 'Instructor not set'}</strong>
           </div>
           <div>
             <span className="subject-card__label">Schedule</span>
-            <strong><Clock3 size={15} aria-hidden="true" />{subject.schedule}</strong>
+            <strong>
+              <Clock3 size={15} aria-hidden="true" />
+              {formatSubjectScheduleSummary(subject.schedules)}
+            </strong>
           </div>
         </div>
         <span className="subject-card__view">View</span>
@@ -34,53 +38,58 @@ function SubjectCard({ subject }) {
   )
 }
 
-function RecentActivity() {
-  return (
-    <section className="subject-activity" aria-labelledby="activity-title">
-      <div className="subject-activity__heading">
-        <div>
-          <span className="subjects-eyebrow">YOUR COURSES AT A GLANCE</span>
-          <h2 id="activity-title">Recent subject activity</h2>
-        </div>
-        <span className="subject-sample-tag">SAMPLE</span>
-      </div>
-      <ul className="subject-activity__list">
-        {SUBJECT_ACTIVITY.map(({ message, subject, time }, index) => (
-          <li className="subject-activity__item" key={message}>
-            <span className="subject-activity__icon">
-              {index === 0
-                ? <FileText size={18} aria-hidden="true" />
-                : <CalendarDays size={18} aria-hidden="true" />}
-            </span>
-            <div className="subject-activity__copy">
-              <strong>{message}</strong>
-              <span>{subject}</span>
-            </div>
-            <time>{time}</time>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 export default function SubjectsPage() {
+  const [subjects, setSubjects] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [semester, setSemester] = useState('all')
-  const [sortBy, setSortBy] = useState('code')
+  const [sortBy, setSortBy] = useState('subjectCode')
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    apiClient
+      .get('/subjects')
+      .then((response) => {
+        if (!active) return
+        setSubjects(response.data.data.subjects)
+        setError('')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setError(getApiErrorMessage(requestError, 'Could not load your subjects.'))
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const semesters = useMemo(
+    () => Array.from(new Set(subjects.map((subject) => subject.semester).filter(Boolean))).sort(),
+    [subjects],
+  )
 
   const visibleSubjects = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
 
-    return SUBJECTS
+    return subjects
       .filter((subject) => (
         (semester === 'all' || subject.semester === semester)
-        && [subject.code, subject.name, subject.professor]
+        && [subject.subjectCode, subject.subjectName, subject.instructor || '']
           .some((value) => value.toLowerCase().includes(normalizedQuery))
       ))
-      .sort((first, second) => first[sortBy].localeCompare(second[sortBy]))
-  }, [query, semester, sortBy])
+      .sort((first, second) => String(first[sortBy] || '').localeCompare(String(second[sortBy] || '')))
+  }, [subjects, query, semester, sortBy])
+
+  function handleCreated(newSubject) {
+    setSubjects((current) => [...current, newSubject])
+  }
 
   return (
     <div className="subjects-page">
@@ -104,9 +113,11 @@ export default function SubjectsPage() {
             </button>
           </header>
 
-          <p className="subjects-preview-note" id="subjects-preview-note">
-            Sample course information. Add and view actions aren&apos;t connected yet.
-          </p>
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
 
           <div className="subjects-toolbar">
             <label className="subjects-search">
@@ -124,36 +135,48 @@ export default function SubjectsPage() {
               <span className="visually-hidden">Filter by semester</span>
               <select onChange={(event) => setSemester(event.target.value)} value={semester}>
                 <option value="all">All semesters</option>
-                <option value="2nd Semester">2nd Semester</option>
+                {semesters.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
               </select>
             </label>
 
             <label className="subjects-filter">
               <span className="visually-hidden">Sort subjects</span>
               <select onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
-                <option value="code">Course code</option>
-                <option value="name">Subject name</option>
-                <option value="professor">Professor</option>
+                <option value="subjectCode">Course code</option>
+                <option value="subjectName">Subject name</option>
+                <option value="instructor">Professor</option>
               </select>
             </label>
           </div>
 
           <section aria-label="Subject list">
-            {visibleSubjects.length > 0 ? (
+            {isLoading ? (
+              <p className="subjects-empty" role="status">Loading your subjects...</p>
+            ) : visibleSubjects.length > 0 ? (
               <div className="subjects-grid">
                 {visibleSubjects.map((subject) => (
                   <SubjectCard key={subject.id} subject={subject} />
                 ))}
               </div>
+            ) : subjects.length === 0 ? (
+              <p className="subjects-empty">
+                No subjects yet. Click &ldquo;Add subject&rdquo; to create your first course.
+              </p>
             ) : (
               <p className="subjects-empty">No subjects match your search.</p>
             )}
           </section>
-
-          <RecentActivity />
         </div>
       </main>
-      {isAddModalOpen && <AddSubjectModal onClose={() => setIsAddModalOpen(false)} />}
+
+      {isAddModalOpen && (
+        <AddSubjectModal
+          onClose={() => setIsAddModalOpen(false)}
+          onCreated={handleCreated}
+        />
+      )}
     </div>
   )
 }

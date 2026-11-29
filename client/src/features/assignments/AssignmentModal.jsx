@@ -1,25 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
-function getDefaultDueDate() {
-  const date = new Date()
-  date.setDate(date.getDate() + 1)
+function toDateInputValue(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
 
-export default function AssignmentModal({ assignment, onClose, onSave }) {
+function getDefaultDueDate() {
+  const date = new Date()
+  date.setDate(date.getDate() + 1)
+  return toDateInputValue(date.toISOString())
+}
+
+function dateInputToEndOfDayIso(dateValue) {
+  if (!dateValue) return null
+  const [year, month, day] = dateValue.split('-').map(Number)
+  return new Date(year, month - 1, day, 23, 59, 0).toISOString()
+}
+
+export default function AssignmentModal({ assignment, subjects, onClose, onSaved }) {
   const dialogRef = useRef(null)
   const [title, setTitle] = useState(assignment?.title ?? '')
-  const [subjectId, setSubjectId] = useState(assignment?.subjectId ?? SUBJECTS[0]?.id ?? '')
-  const [type, setType] = useState(assignment?.type ?? 'Assignment')
+  const [subjectId, setSubjectId] = useState(assignment?.subjectId ?? subjects[0]?.id ?? '')
   const [description, setDescription] = useState(assignment?.description ?? '')
-  const [dueDate, setDueDate] = useState(assignment?.dueDate ?? getDefaultDueDate())
+  const [dueDate, setDueDate] = useState(
+    assignment ? toDateInputValue(assignment.dueDate) : getDefaultDueDate(),
+  )
   const [priority, setPriority] = useState(assignment?.priority ?? 'medium')
   const [status, setStatus] = useState(assignment?.status ?? 'pending')
+  const [submissionUrl, setSubmissionUrl] = useState(assignment?.submissionUrl ?? '')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -31,18 +47,38 @@ export default function AssignmentModal({ assignment, onClose, onSave }) {
     }
   }, [])
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    onSave({
-      id: assignment?.id ?? `assignment-${Date.now()}`,
-      title: title.trim(),
-      subjectId,
-      type,
-      description: description.trim(),
-      dueDate,
-      priority,
-      status,
-    })
+    setError('')
+
+    if (!subjectId) {
+      setError('Add a subject first before creating an assignment.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const payload = {
+        title: title.trim(),
+        subjectId,
+        description: description.trim() || null,
+        dueDate: dateInputToEndOfDayIso(dueDate),
+        priority,
+        status,
+        submissionUrl: submissionUrl.trim() || null,
+      }
+
+      const response = assignment
+        ? await apiClient.patch(`/assignments/${assignment.id}`, payload)
+        : await apiClient.post('/assignments', payload)
+
+      onSaved(response.data.data.assignment)
+      onClose()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not save assignment.'))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -97,44 +133,40 @@ export default function AssignmentModal({ assignment, onClose, onSave }) {
           <label className="assignment-form-field">
             <span>Subject</span>
             <select
+              disabled={subjects.length === 0}
               onChange={(event) => setSubjectId(event.target.value)}
               required
               value={subjectId}
             >
-              {SUBJECTS.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.code} — {subject.name}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">No subjects available</option>
+              ) : (
+                subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.subjectCode} — {subject.subjectName}
+                  </option>
+                ))
+              )}
             </select>
-          </label>
-
-          <label className="assignment-form-field">
-            <span>Type</span>
-            <select onChange={(event) => setType(event.target.value)} value={type}>
-              {['Assignment', 'Project', 'Activity', 'Worksheet', 'Quiz', 'Reading', 'Lab', 'Other']
-                .map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
-
-          <label className="assignment-form-field assignment-form-field--wide">
-            <span>Description</span>
-            <textarea
-              maxLength={1000}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Add notes or instructions"
-              rows="3"
-              value={description}
-            />
           </label>
 
           <label className="assignment-form-field">
             <span>Due date</span>
             <input
               onChange={(event) => setDueDate(event.target.value)}
-              required
               type="date"
               value={dueDate}
+            />
+          </label>
+
+          <label className="assignment-form-field assignment-form-field--wide">
+            <span>Description</span>
+            <textarea
+              maxLength={2000}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="Add notes or instructions"
+              rows="3"
+              value={description}
             />
           </label>
 
@@ -155,14 +187,40 @@ export default function AssignmentModal({ assignment, onClose, onSave }) {
               <option value="completed">Completed</option>
             </select>
           </label>
+
+          <label className="assignment-form-field assignment-form-field--wide">
+            <span>Submission URL (optional)</span>
+            <input
+              autoComplete="off"
+              onChange={(event) => setSubmissionUrl(event.target.value)}
+              placeholder="https://..."
+              type="url"
+              value={submissionUrl}
+            />
+          </label>
+
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
 
         <footer className="assignment-modal__actions">
-          <button className="memphis-button memphis-button--secondary" onClick={onClose} type="button">
+          <button
+            className="memphis-button memphis-button--secondary"
+            disabled={isSubmitting}
+            onClick={onClose}
+            type="button"
+          >
             Cancel
           </button>
-          <button className="memphis-button" type="submit">
-            {assignment ? 'Save changes' : 'Add assignment'}
+          <button
+            className="memphis-button"
+            disabled={isSubmitting || subjects.length === 0}
+            type="submit"
+          >
+            {isSubmitting ? 'Saving...' : assignment ? 'Save changes' : 'Add assignment'}
           </button>
         </footer>
       </form>

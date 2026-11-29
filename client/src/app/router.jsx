@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom'
 import FoundationPage from './FoundationPage.jsx'
 import NotFoundPage from './NotFoundPage.jsx'
+import ProtectedRoute from './ProtectedRoute.jsx'
 import LoginPage from '../features/auth/LoginPage.jsx'
 import SignupPage from '../features/auth/SignupPage.jsx'
 import ForgotPasswordPage from '../features/auth/ForgotPasswordPage.jsx'
@@ -33,39 +34,75 @@ export const router = createBrowserRouter([
   },
   {
     path: '/dashboard',
-    element: <DashboardPage />,
+    element: (
+      <ProtectedRoute>
+        <DashboardPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/focus',
-    element: <FocusPage />,
+    element: (
+      <ProtectedRoute>
+        <FocusPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/subjects',
-    element: <SubjectsPage />,
+    element: (
+      <ProtectedRoute>
+        <SubjectsPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/subjects/:subjectId',
-    element: <SubjectDetailPage />,
+    element: (
+      <ProtectedRoute>
+        <SubjectDetailPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/schedule',
-    element: <SchedulePage />,
+    element: (
+      <ProtectedRoute>
+        <SchedulePage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/assignments',
-    element: <AssignmentsPage />,
+    element: (
+      <ProtectedRoute>
+        <AssignmentsPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/examinations',
-    element: <ExaminationsPage />,
+    element: (
+      <ProtectedRoute>
+        <ExaminationsPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/grades',
-    element: <GradesPage />,
+    element: (
+      <ProtectedRoute>
+        <GradesPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/settings',
-    element: <SettingsPage />,
+    element: (
+      <ProtectedRoute>
+        <SettingsPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '*',

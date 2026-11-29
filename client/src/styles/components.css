@@ -388,3 +388,41 @@
   }
 }
 
+
+.auth-loading {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 1.5rem;
+  background-color: var(--memphis-paper);
+  background-image: radial-gradient(var(--memphis-periwinkle) 1.5px, transparent 1.5px);
+  background-size: 32px 32px;
+}
+
+.api-status {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--memphis-ink);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.api-status--error {
+  background: #ffe0e0;
+  color: #5c0c0c;
+}
+
+.api-status--info {
+  background: #fff4c2;
+  color: var(--memphis-ink);
+}
+
+.api-status--success {
+  background: var(--memphis-mint);
+  color: var(--memphis-ink);
+}
+
+.app-settings {
+  display: grid;
+  gap: 0.35rem;
+}

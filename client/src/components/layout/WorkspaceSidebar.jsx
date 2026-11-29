@@ -5,10 +5,12 @@ import {
   Clock3,
   GraduationCap,
   LayoutDashboard,
+  LogOut,
   NotebookPen,
   Settings,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../app/providers/useAuth.js'
 
 const navigation = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard', section: 'dashboard' },
@@ -21,9 +23,17 @@ const navigation = [
 ]
 
 export default function WorkspaceSidebar({ activeSection }) {
+  const { logout } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleLogout() {
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <aside className="app-sidebar">
-      <Link className="brand app-brand" to="/" aria-label="VYBE home">
+      <Link className="brand app-brand" to="/dashboard" aria-label="VYBE dashboard">
         <span className="brand__mark" aria-hidden="true">V</span>
         <span>VYBE</span>
       </Link>
@@ -32,7 +42,7 @@ export default function WorkspaceSidebar({ activeSection }) {
         {navigation.map(({ label, icon: Icon, to, section }) => {
           const isActive = section === activeSection
 
-          return to ? (
+          return (
             <Link
               aria-current={isActive ? 'page' : undefined}
               className={isActive
@@ -44,25 +54,31 @@ export default function WorkspaceSidebar({ activeSection }) {
               <Icon size={19} aria-hidden="true" />
               <span>{label}</span>
             </Link>
-          ) : (
-            <button className="app-navigation__item" disabled key={label} type="button">
-              <Icon size={19} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
           )
         })}
       </nav>
 
-      <Link
-        aria-current={activeSection === 'settings' ? 'page' : undefined}
-        className={activeSection === 'settings'
-          ? 'app-navigation__item app-settings app-navigation__item--active'
-          : 'app-navigation__item app-settings'}
-        to="/settings"
-      >
-        <Settings size={19} aria-hidden="true" />
-        <span>Settings</span>
-      </Link>
+      <div className="app-settings">
+        <Link
+          aria-current={activeSection === 'settings' ? 'page' : undefined}
+          className={activeSection === 'settings'
+            ? 'app-navigation__item app-navigation__item--active'
+            : 'app-navigation__item'}
+          to="/settings"
+        >
+          <Settings size={19} aria-hidden="true" />
+          <span>Settings</span>
+        </Link>
+
+        <button
+          className="app-navigation__item"
+          onClick={handleLogout}
+          type="button"
+        >
+          <LogOut size={19} aria-hidden="true" />
+          <span>Log out</span>
+        </button>
+      </div>
     </aside>
   )
 }

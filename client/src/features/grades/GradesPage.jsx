@@ -1,27 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BookOpen, Calculator, Plus, Trash2, TrendingUp } from 'lucide-react'
 import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
-import { GRADE_SUBJECTS, INITIAL_GRADE_COMPONENTS } from './gradeData.js'
-
-const EMPTY_CATEGORIES = []
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
 function formatGrade(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—'
   const score = Number(value)
   return Number.isInteger(score) ? String(score) : score.toFixed(1)
 }
 
-function calculateWeightedGrade(components) {
-  const totalWeight = components.reduce((total, item) => total + Number(item.weight || 0), 0)
-  if (totalWeight <= 0) return null
-
-  const weightedTotal = components.reduce(
-    (total, item) => total + Number(item.grade || 0) * Number(item.weight || 0),
-    0,
-  )
-  return Math.round((weightedTotal / totalWeight) * 10) / 10
-}
-
-function SubjectPerformance({ selectedSubjectId, onSelectSubject, overallAverage }) {
+function SubjectPerformance({
+  subjects,
+  selectedSubjectId,
+  onSelectSubject,
+  overallAverage,
+  gradedSubjectsCount,
+}) {
   return (
     <section className="grade-panel grade-performance" aria-labelledby="grade-performance-title">
       <div className="grade-section-heading">
@@ -32,171 +26,41 @@ function SubjectPerformance({ selectedSubjectId, onSelectSubject, overallAverage
         <BookOpen size={23} aria-hidden="true" />
       </div>
 
-      <ul className="grade-subject-list">
-        {GRADE_SUBJECTS.map((subject) => (
-          <li key={subject.id}>
-            <button
-              aria-pressed={selectedSubjectId === subject.id}
-              className={selectedSubjectId === subject.id
-                ? `grade-subject grade-subject--${subject.tone} grade-subject--selected`
-                : `grade-subject grade-subject--${subject.tone}`}
-              onClick={() => onSelectSubject(subject.id)}
-              type="button"
-            >
-              <span className="grade-subject__name">
-                <strong>{subject.name}</strong>
-                <span>{subject.code}</span>
-              </span>
-              <span className="grade-subject__track" aria-hidden="true">
-                <span style={{ width: `${subject.grade}%` }} />
-              </span>
-              <strong className="grade-subject__score">{formatGrade(subject.grade)}</strong>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {subjects.length > 0 ? (
+        <ul className="grade-subject-list">
+          {subjects.map((subject) => (
+            <li key={subject.id}>
+              <button
+                aria-pressed={selectedSubjectId === subject.id}
+                className={selectedSubjectId === subject.id
+                  ? `grade-subject grade-subject--${subject.color || 'yellow'} grade-subject--selected`
+                  : `grade-subject grade-subject--${subject.color || 'yellow'}`}
+                onClick={() => onSelectSubject(subject.id)}
+                type="button"
+              >
+                <span className="grade-subject__name">
+                  <strong>{subject.subjectName}</strong>
+                  <span>{subject.subjectCode}</span>
+                </span>
+                <span className="grade-subject__track" aria-hidden="true">
+                  <span style={{ width: `${subject.computedGrade ?? 0}%` }} />
+                </span>
+                <strong className="grade-subject__score">{formatGrade(subject.computedGrade)}</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="grade-calculator__empty">
+          Add subjects first to start tracking assessments and scores.
+        </p>
+      )}
 
       <p className="grade-performance__note">
-        Overall average is the unweighted mean of {GRADE_SUBJECTS.length} subject grades: {overallAverage}.
+        {gradedSubjectsCount > 0
+          ? `Overall average is the unweighted mean of ${gradedSubjectsCount} graded ${gradedSubjectsCount === 1 ? 'subject' : 'subjects'}: ${formatGrade(overallAverage)}.`
+          : 'Record at least one assessment score to compute subject and overall averages.'}
       </p>
-    </section>
-  )
-}
-
-function GradeCalculator({
-  categories,
-  estimatedGrade,
-  onAddCategory,
-  onCalculate,
-  onRemoveCategory,
-  onSelectSubject,
-  onUpdateCategory,
-  selectedSubject,
-  totalWeight,
-  error,
-}) {
-  return (
-    <section className="grade-panel grade-calculator" aria-labelledby="grade-calculator-title">
-      <div className="grade-section-heading">
-        <div>
-          <span className="grades-eyebrow">PLAN YOUR NEXT STEP</span>
-          <h2 id="grade-calculator-title">Grade calculator</h2>
-        </div>
-        <Calculator size={23} aria-hidden="true" />
-      </div>
-
-      <label className="grade-subject-select">
-        <span>Select subject</span>
-        <select
-          onChange={(event) => onSelectSubject(event.target.value)}
-          value={selectedSubject.id}
-        >
-          {GRADE_SUBJECTS.map((subject) => (
-            <option key={subject.id} value={subject.id}>
-              {subject.code} — {subject.name}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <form className="grade-calculator__form" onSubmit={onCalculate}>
-        <div className="grade-calculator__labels" aria-hidden="true">
-          <span>Assessment category</span>
-          <span>Score (%)</span>
-          <span>Weight (%)</span>
-          <span />
-        </div>
-
-        {categories.length > 0 ? (
-          <div className="grade-category-list">
-            {categories.map((category) => (
-              <div className="grade-category" key={category.id}>
-                <label className="visually-hidden" htmlFor={`grade-category-name-${category.id}`}>
-                  Assessment category name
-                </label>
-                <input
-                  id={`grade-category-name-${category.id}`}
-                  maxLength={60}
-                  onChange={(event) => onUpdateCategory(category.id, 'name', event.target.value)}
-                  required
-                  value={category.name}
-                />
-                <label className="visually-hidden" htmlFor={`grade-category-score-${category.id}`}>
-                  {category.name || 'Assessment'} score percentage
-                </label>
-                <input
-                  id={`grade-category-score-${category.id}`}
-                  max="100"
-                  min="0"
-                  onChange={(event) => onUpdateCategory(
-                    category.id,
-                    'grade',
-                    event.target.value === '' ? '' : Number(event.target.value),
-                  )}
-                  required
-                  step="0.1"
-                  type="number"
-                  value={category.grade}
-                />
-                <label className="visually-hidden" htmlFor={`grade-category-weight-${category.id}`}>
-                  {category.name || 'Assessment'} weight percentage
-                </label>
-                <input
-                  id={`grade-category-weight-${category.id}`}
-                  max="100"
-                  min="0"
-                  onChange={(event) => onUpdateCategory(
-                    category.id,
-                    'weight',
-                    event.target.value === '' ? '' : Number(event.target.value),
-                  )}
-                  required
-                  step="0.1"
-                  type="number"
-                  value={category.weight}
-                />
-                <button
-                  aria-label={`Remove ${category.name || 'assessment'} category`}
-                  className="grade-category__remove"
-                  onClick={() => onRemoveCategory(category.id)}
-                  type="button"
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="grade-calculator__empty">Add a category to calculate a weighted grade.</p>
-        )}
-
-        <div className="grade-calculator__footer">
-          <button className="grade-add-category" onClick={onAddCategory} type="button">
-            <Plus size={16} aria-hidden="true" />
-            Add category
-          </button>
-          <span className={totalWeight === 100 ? 'grade-total-weight grade-total-weight--balanced' : 'grade-total-weight'}>
-            Total weight: {formatGrade(totalWeight)}%
-          </span>
-        </div>
-
-        <p className="grade-calculator__hint">
-          Weights are normalized to their total, so category weights do not have to add up to 100%.
-        </p>
-
-        {error && <p className="grade-calculator__error" role="alert">{error}</p>}
-
-        <div className="grade-calculator__submit">
-          <button className="memphis-button" type="submit">
-            Calculate grade
-          </button>
-        </div>
-      </form>
-
-      <div className="grade-estimate" role="status" aria-live="polite">
-        <span>Estimated grade</span>
-        <strong>{estimatedGrade === null ? '—' : formatGrade(estimatedGrade)}</strong>
-      </div>
     </section>
   )
 }
@@ -283,119 +147,245 @@ function TargetGradeCalculator({
   )
 }
 
-function PerformanceHistory({ subject }) {
+function ScoreHistoryPanel({ subject, onDeleteScore, isBusy }) {
+  if (!subject) {
+    return (
+      <section className="grade-panel grade-history" aria-labelledby="grade-history-title">
+        <div className="grade-section-heading">
+          <div>
+            <span className="grades-eyebrow">TRACK YOUR PROGRESS</span>
+            <h2 id="grade-history-title">Recorded scores</h2>
+          </div>
+        </div>
+        <p className="grade-calculator__empty">Select a subject to see its recorded scores.</p>
+      </section>
+    )
+  }
+
+  const allScores = subject.assessments.flatMap((assessment) =>
+    assessment.scores.map((score) => ({
+      ...score,
+      assessmentTitle: assessment.title,
+    })),
+  )
+
   return (
     <section className="grade-panel grade-history" aria-labelledby="grade-history-title">
       <div className="grade-section-heading">
         <div>
           <span className="grades-eyebrow">TRACK YOUR PROGRESS</span>
-          <h2 id="grade-history-title">Performance history</h2>
+          <h2 id="grade-history-title">Recorded scores</h2>
         </div>
-        <span className={`grade-history__current grade-history__current--${subject.tone}`}>
-          {formatGrade(subject.grade)}
+        <span className={`grade-history__current grade-history__current--${subject.color || 'yellow'}`}>
+          {formatGrade(subject.computedGrade)}
         </span>
       </div>
 
-      <p className="grade-history__subject">{subject.code} · {subject.name}</p>
-      <ol className="grade-history__list">
-        {subject.history.map((item) => (
-          <li className="grade-history__item" key={item.period}>
-            <span>{item.period}</span>
-            <progress
-              aria-label={`${item.period}: ${formatGrade(item.grade)} percent`}
-              max="100"
-              value={item.grade}
-            />
-            <strong>{formatGrade(item.grade)}</strong>
-          </li>
-        ))}
-      </ol>
+      <p className="grade-history__subject">{subject.subjectCode} · {subject.subjectName}</p>
+      {allScores.length > 0 ? (
+        <ol className="grade-history__list">
+          {allScores.map((item) => (
+            <li className="grade-history__item" key={item.id}>
+              <span>
+                {item.title} ({item.assessmentTitle})
+              </span>
+              <progress
+                aria-label={`${item.title}: ${formatGrade(item.percentage)} percent`}
+                max="100"
+                value={item.percentage}
+              />
+              <strong>
+                {item.score}/{item.totalPoints} ({formatGrade(item.percentage)}%)
+              </strong>
+              <button
+                aria-label={`Delete score ${item.title}`}
+                className="grade-category__remove"
+                disabled={isBusy}
+                onClick={() => onDeleteScore(item.id)}
+                type="button"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="grade-calculator__empty">No scores logged for this subject yet.</p>
+      )}
     </section>
   )
 }
 
 export default function GradesPage() {
-  const [selectedSubjectId, setSelectedSubjectId] = useState(GRADE_SUBJECTS[0].id)
-  const [gradeComponents, setGradeComponents] = useState(INITIAL_GRADE_COMPONENTS)
-  const [estimatedGrade, setEstimatedGrade] = useState(() => (
-    calculateWeightedGrade(INITIAL_GRADE_COMPONENTS[GRADE_SUBJECTS[0].id])
-  ))
-  const [calculationError, setCalculationError] = useState('')
-  const [currentGrade, setCurrentGrade] = useState(String(GRADE_SUBJECTS[0].grade))
+  const [summary, setSummary] = useState({
+    overallAverage: null,
+    gradedSubjectsCount: 0,
+    totalSubjectsCount: 0,
+    subjects: [],
+  })
+  const [selectedSubjectId, setSelectedSubjectId] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [isBusy, setIsBusy] = useState(false)
+
+  // New assessment form
+  const [newAssessmentTitle, setNewAssessmentTitle] = useState('')
+  const [newAssessmentCategory, setNewAssessmentCategory] = useState('quiz')
+  const [newAssessmentWeight, setNewAssessmentWeight] = useState('20')
+
+  // New score form
+  const [scoreAssessmentId, setScoreAssessmentId] = useState('')
+  const [scoreTitle, setScoreTitle] = useState('')
+  const [scoreValue, setScoreValue] = useState('')
+  const [scoreTotalPoints, setScoreTotalPoints] = useState('100')
+  const [scoreDate, setScoreDate] = useState('')
+
+  // Target grade calculator
+  const [currentGrade, setCurrentGrade] = useState('')
   const [targetGrade, setTargetGrade] = useState('90')
   const [remainingWeight, setRemainingWeight] = useState('30')
   const [targetResult, setTargetResult] = useState(null)
   const [targetError, setTargetError] = useState('')
 
-  const selectedSubject = GRADE_SUBJECTS.find(({ id }) => id === selectedSubjectId)
-  const categories = gradeComponents[selectedSubjectId] ?? EMPTY_CATEGORIES
-  const totalWeight = useMemo(
-    () => categories.reduce((total, category) => total + Number(category.weight || 0), 0),
-    [categories],
-  )
-  const overallAverage = useMemo(() => (
-    GRADE_SUBJECTS.reduce((total, subject) => total + subject.grade, 0) / GRADE_SUBJECTS.length
-  ), [])
-  const formattedOverallAverage = formatGrade(overallAverage)
+  const loadSummary = useCallback(async (preferredSubjectId) => {
+    setIsLoading(true)
+    setError('')
+    try {
+      const response = await apiClient.get('/grades/summary')
+      const nextSummary = response.data.data
+      setSummary(nextSummary)
+
+      const nextSubjectId =
+        preferredSubjectId && nextSummary.subjects.some((s) => s.id === preferredSubjectId)
+          ? preferredSubjectId
+          : nextSummary.subjects[0]?.id ?? ''
+
+      setSelectedSubjectId(nextSubjectId)
+      const activeSubject = nextSummary.subjects.find((s) => s.id === nextSubjectId)
+      setScoreAssessmentId(activeSubject?.assessments[0]?.id ?? '')
+      if (activeSubject?.computedGrade !== null && activeSubject?.computedGrade !== undefined) {
+        setCurrentGrade(String(activeSubject.computedGrade))
+      }
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not load grade summary.'))
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    apiClient
+      .get('/grades/summary')
+      .then((response) => {
+        if (!active) return
+        const nextSummary = response.data.data
+        setSummary(nextSummary)
+        const firstSubject = nextSummary.subjects[0]
+        setSelectedSubjectId(firstSubject?.id ?? '')
+        setScoreAssessmentId(firstSubject?.assessments[0]?.id ?? '')
+        if (firstSubject?.computedGrade !== null && firstSubject?.computedGrade !== undefined) {
+          setCurrentGrade(String(firstSubject.computedGrade))
+        }
+        setError('')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setError(getApiErrorMessage(requestError, 'Could not load grade summary.'))
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const selectedSubject = summary.subjects.find(({ id }) => id === selectedSubjectId) ?? null
 
   function selectSubject(subjectId) {
     setSelectedSubjectId(subjectId)
-    setEstimatedGrade(calculateWeightedGrade(gradeComponents[subjectId] ?? []))
-    setCalculationError('')
-    setCurrentGrade(String(GRADE_SUBJECTS.find(({ id }) => id === subjectId)?.grade ?? ''))
+    const subject = summary.subjects.find(({ id }) => id === subjectId)
+    setScoreAssessmentId(subject?.assessments[0]?.id ?? '')
+    setCurrentGrade(
+      subject?.computedGrade !== null && subject?.computedGrade !== undefined
+        ? String(subject.computedGrade)
+        : '',
+    )
     setTargetResult(null)
     setTargetError('')
   }
 
-  function updateCategory(categoryId, field, value) {
-    setGradeComponents((currentComponents) => ({
-      ...currentComponents,
-      [selectedSubjectId]: (currentComponents[selectedSubjectId] ?? []).map((category) => (
-        category.id === categoryId ? { ...category, [field]: value } : category
-      )),
-    }))
-    setEstimatedGrade(null)
-    setCalculationError('')
-  }
-
-  function addCategory() {
-    setGradeComponents((currentComponents) => ({
-      ...currentComponents,
-      [selectedSubjectId]: [
-        ...(currentComponents[selectedSubjectId] ?? []),
-        {
-          id: `category-${Date.now()}`,
-          name: 'New category',
-          grade: 0,
-          weight: 0,
-        },
-      ],
-    }))
-    setEstimatedGrade(null)
-    setCalculationError('')
-  }
-
-  function removeCategory(categoryId) {
-    setGradeComponents((currentComponents) => ({
-      ...currentComponents,
-      [selectedSubjectId]: (currentComponents[selectedSubjectId] ?? [])
-        .filter((category) => category.id !== categoryId),
-    }))
-    setEstimatedGrade(null)
-    setCalculationError('')
-  }
-
-  function calculateGrade(event) {
+  async function handleAddAssessment(event) {
     event.preventDefault()
-    const result = calculateWeightedGrade(categories)
-
-    if (result === null) {
-      setCalculationError('Add a non-zero weight before calculating the grade.')
-      return
+    if (!selectedSubject) return
+    setIsBusy(true)
+    setError('')
+    try {
+      await apiClient.post('/grades/assessments', {
+        subjectId: selectedSubject.id,
+        title: newAssessmentTitle.trim(),
+        category: newAssessmentCategory,
+        weightPercentage: newAssessmentWeight === '' ? null : Number(newAssessmentWeight),
+      })
+      setNewAssessmentTitle('')
+      await loadSummary(selectedSubject.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not add assessment category.'))
+    } finally {
+      setIsBusy(false)
     }
+  }
 
-    setCalculationError('')
-    setEstimatedGrade(result)
+  async function handleDeleteAssessment(assessmentId) {
+    if (!selectedSubject) return
+    setIsBusy(true)
+    setError('')
+    try {
+      await apiClient.delete(`/grades/assessments/${assessmentId}`)
+      await loadSummary(selectedSubject.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not delete assessment category.'))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  async function handleAddScore(event) {
+    event.preventDefault()
+    if (!scoreAssessmentId) return
+    setIsBusy(true)
+    setError('')
+    try {
+      await apiClient.post(`/grades/assessments/${scoreAssessmentId}/scores`, {
+        title: scoreTitle.trim(),
+        score: Number(scoreValue),
+        totalPoints: Number(scoreTotalPoints),
+        dateReceived: scoreDate || null,
+      })
+      setScoreTitle('')
+      setScoreValue('')
+      await loadSummary(selectedSubject?.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not add score.'))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  async function handleDeleteScore(scoreId) {
+    setIsBusy(true)
+    setError('')
+    try {
+      await apiClient.delete(`/grades/scores/${scoreId}`)
+      await loadSummary(selectedSubject?.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not delete score.'))
+    } finally {
+      setIsBusy(false)
+    }
   }
 
   function calculateTarget(event) {
@@ -441,56 +431,227 @@ export default function GradesPage() {
             </div>
           </header>
 
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
+
           <section className="grades-summary" aria-label="Grade overview">
             <article className="grades-summary-card grades-summary-card--pink">
               <span>Overall average</span>
-              <strong>{formattedOverallAverage}</strong>
-              <small>across all tracked subjects</small>
+              <strong>{formatGrade(summary.overallAverage)}</strong>
+              <small>across graded subjects</small>
             </article>
             <article className="grades-summary-card grades-summary-card--teal">
               <span>Subjects tracked</span>
-              <strong>{GRADE_SUBJECTS.length}</strong>
-              <small>with grade history</small>
+              <strong>{summary.gradedSubjectsCount} / {summary.totalSubjectsCount}</strong>
+              <small>with recorded scores</small>
             </article>
           </section>
 
-          <SubjectPerformance
-            onSelectSubject={selectSubject}
-            overallAverage={formattedOverallAverage}
-            selectedSubjectId={selectedSubjectId}
-          />
+          {isLoading ? (
+            <p className="grade-calculator__empty" role="status">Loading your grades...</p>
+          ) : (
+            <>
+              <SubjectPerformance
+                gradedSubjectsCount={summary.gradedSubjectsCount}
+                onSelectSubject={selectSubject}
+                overallAverage={summary.overallAverage}
+                selectedSubjectId={selectedSubjectId}
+                subjects={summary.subjects}
+              />
 
-          <GradeCalculator
-            categories={categories}
-            error={calculationError}
-            estimatedGrade={estimatedGrade}
-            onAddCategory={addCategory}
-            onCalculate={calculateGrade}
-            onRemoveCategory={removeCategory}
-            onSelectSubject={selectSubject}
-            onUpdateCategory={updateCategory}
-            selectedSubject={selectedSubject}
-            totalWeight={totalWeight}
-          />
+              {selectedSubject && (
+                <section className="grade-panel grade-calculator" aria-labelledby="grade-assessments-title">
+                  <div className="grade-section-heading">
+                    <div>
+                      <span className="grades-eyebrow">COURSE BREAKDOWN</span>
+                      <h2 id="grade-assessments-title">Assessments &amp; scores</h2>
+                    </div>
+                    <Calculator size={23} aria-hidden="true" />
+                  </div>
 
-          <div className="grades-lower-grid">
-            <TargetGradeCalculator
-              currentGrade={currentGrade}
-              error={targetError}
-              onCalculate={calculateTarget}
-              onCurrentGradeChange={(value) => changeTargetInput(setCurrentGrade, value)}
-              onRemainingWeightChange={(value) => changeTargetInput(setRemainingWeight, value)}
-              onTargetGradeChange={(value) => changeTargetInput(setTargetGrade, value)}
-              remainingWeight={remainingWeight}
-              result={targetResult}
-              targetGrade={targetGrade}
-            />
-            <PerformanceHistory subject={selectedSubject} />
-          </div>
+                  <label className="grade-subject-select">
+                    <span>Select subject</span>
+                    <select
+                      onChange={(event) => selectSubject(event.target.value)}
+                      value={selectedSubject.id}
+                    >
+                      {summary.subjects.map((subject) => (
+                        <option key={subject.id} value={subject.id}>
+                          {subject.subjectCode} — {subject.subjectName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-          <p className="grades-preview-note">
-            Sample grade data. Calculator changes are temporary and won&apos;t be saved after refresh.
-          </p>
+                  {selectedSubject.assessments.length > 0 ? (
+                    <div className="grade-category-list">
+                      {selectedSubject.assessments.map((assessment) => (
+                        <div className="grade-category" key={assessment.id}>
+                          <strong>
+                            {assessment.title}
+                            {assessment.category ? ` (${assessment.category})` : ''}
+                          </strong>
+                          <span>Average: {formatGrade(assessment.percentage)}%</span>
+                          <span>Weight: {assessment.weightPercentage ?? 0}%</span>
+                          <button
+                            aria-label={`Remove ${assessment.title}`}
+                            className="grade-category__remove"
+                            disabled={isBusy}
+                            onClick={() => void handleDeleteAssessment(assessment.id)}
+                            type="button"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="grade-calculator__empty">
+                      No assessment categories yet for {selectedSubject.subjectCode}. Add one below.
+                    </p>
+                  )}
+
+                  <div className="grade-calculator__footer">
+                    <span className={selectedSubject.totalWeight === 100
+                      ? 'grade-total-weight grade-total-weight--balanced'
+                      : 'grade-total-weight'}
+                    >
+                      Total weight: {formatGrade(selectedSubject.totalWeight)}%
+                    </span>
+                    <strong>Subject grade: {formatGrade(selectedSubject.computedGrade)}</strong>
+                  </div>
+
+                  <form className="grade-target__form" onSubmit={handleAddAssessment}>
+                    <h3>Add assessment category</h3>
+                    <label className="grade-input-field">
+                      <span>Title</span>
+                      <input
+                        maxLength={80}
+                        onChange={(event) => setNewAssessmentTitle(event.target.value)}
+                        placeholder="e.g. Quizzes"
+                        required
+                        value={newAssessmentTitle}
+                      />
+                    </label>
+                    <label className="grade-input-field">
+                      <span>Category</span>
+                      <select
+                        onChange={(event) => setNewAssessmentCategory(event.target.value)}
+                        value={newAssessmentCategory}
+                      >
+                        <option value="quiz">Quiz</option>
+                        <option value="project">Project</option>
+                        <option value="exam">Exam</option>
+                        <option value="activity">Activity</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </label>
+                    <label className="grade-input-field">
+                      <span>Weight (%)</span>
+                      <input
+                        max="100"
+                        min="0"
+                        onChange={(event) => setNewAssessmentWeight(event.target.value)}
+                        step="0.5"
+                        type="number"
+                        value={newAssessmentWeight}
+                      />
+                    </label>
+                    <button className="memphis-button" disabled={isBusy} type="submit">
+                      <Plus size={16} aria-hidden="true" />
+                      Add assessment
+                    </button>
+                  </form>
+
+                  {selectedSubject.assessments.length > 0 && (
+                    <form className="grade-target__form" onSubmit={handleAddScore}>
+                      <h3>Log a score</h3>
+                      <label className="grade-input-field">
+                        <span>Assessment</span>
+                        <select
+                          onChange={(event) => setScoreAssessmentId(event.target.value)}
+                          required
+                          value={scoreAssessmentId}
+                        >
+                          {selectedSubject.assessments.map((assessment) => (
+                            <option key={assessment.id} value={assessment.id}>
+                              {assessment.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="grade-input-field">
+                        <span>Item title</span>
+                        <input
+                          maxLength={120}
+                          onChange={(event) => setScoreTitle(event.target.value)}
+                          placeholder="e.g. Quiz 1"
+                          required
+                          value={scoreTitle}
+                        />
+                      </label>
+                      <label className="grade-input-field">
+                        <span>Score</span>
+                        <input
+                          min="0"
+                          onChange={(event) => setScoreValue(event.target.value)}
+                          required
+                          step="0.1"
+                          type="number"
+                          value={scoreValue}
+                        />
+                      </label>
+                      <label className="grade-input-field">
+                        <span>Total points</span>
+                        <input
+                          min="0.1"
+                          onChange={(event) => setScoreTotalPoints(event.target.value)}
+                          required
+                          step="0.1"
+                          type="number"
+                          value={scoreTotalPoints}
+                        />
+                      </label>
+                      <label className="grade-input-field">
+                        <span>Date received (optional)</span>
+                        <input
+                          onChange={(event) => setScoreDate(event.target.value)}
+                          type="date"
+                          value={scoreDate}
+                        />
+                      </label>
+                      <button className="memphis-button" disabled={isBusy} type="submit">
+                        <Plus size={16} aria-hidden="true" />
+                        Add score
+                      </button>
+                    </form>
+                  )}
+                </section>
+              )}
+
+              <div className="grades-lower-grid">
+                <TargetGradeCalculator
+                  currentGrade={currentGrade}
+                  error={targetError}
+                  onCalculate={calculateTarget}
+                  onCurrentGradeChange={(value) => changeTargetInput(setCurrentGrade, value)}
+                  onRemainingWeightChange={(value) => changeTargetInput(setRemainingWeight, value)}
+                  onTargetGradeChange={(value) => changeTargetInput(setTargetGrade, value)}
+                  remainingWeight={remainingWeight}
+                  result={targetResult}
+                  targetGrade={targetGrade}
+                />
+                <ScoreHistoryPanel
+                  isBusy={isBusy}
+                  onDeleteScore={handleDeleteScore}
+                  subject={selectedSubject}
+                />
+              </div>
+            </>
+          )}
         </div>
       </main>
     </div>

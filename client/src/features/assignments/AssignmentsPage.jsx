@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarDays,
   Check,
@@ -8,29 +8,17 @@ import {
   Trash2,
 } from 'lucide-react'
 import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 import AssignmentModal from './AssignmentModal.jsx'
-import { INITIAL_ASSIGNMENTS } from './assignmentData.js'
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 }
 
-function getSubject(subjectId) {
-  return SUBJECTS.find((subject) => subject.id === subjectId)
-}
-
-function getLocalDateString(date = new Date()) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 function formatDueDate(value) {
-  const [year, month, day] = value.split('-').map(Number)
+  if (!value) return 'No due date'
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
     day: 'numeric',
-  }).format(new Date(year, month - 1, day))
+  }).format(new Date(value))
 }
 
 function formatStatus(status) {
@@ -38,35 +26,35 @@ function formatStatus(status) {
     pending: 'Pending',
     in_progress: 'In progress',
     completed: 'Completed',
-  }[status]
+  }[status] ?? status
 }
 
 function AssignmentCard({
   assignment,
   confirmDelete,
+  isBusy,
   onComplete,
   onConfirmDelete,
   onDelete,
   onEdit,
 }) {
-  const subject = getSubject(assignment.subjectId)
   const isComplete = assignment.status === 'completed'
-  const isOverdue = !isComplete && assignment.dueDate < getLocalDateString()
+  const isOverdue = !isComplete && assignment.dueDate && new Date(assignment.dueDate) < new Date()
 
   return (
     <article className="assignment-card">
       <span
         aria-hidden="true"
-        className={`assignment-card__accent assignment-card__accent--${subject?.tone ?? 'yellow'}`}
+        className={`assignment-card__accent assignment-card__accent--${assignment.subjectColor || 'yellow'}`}
       />
       <div className="assignment-card__main">
         <div className="assignment-card__topline">
           <div className="assignment-card__title-block">
             <h3>{assignment.title}</h3>
             <p className="assignment-card__course">
-              <strong>{subject?.code ?? 'Subject'}</strong>
+              <strong>{assignment.subjectCode || 'Subject'}</strong>
               <span aria-hidden="true">·</span>
-              <span>{assignment.type}</span>
+              <span>{assignment.subjectName}</span>
               <span aria-hidden="true">·</span>
               <span className={`assignment-priority assignment-priority--${assignment.priority}`}>
                 {assignment.priority} priority
@@ -77,6 +65,7 @@ function AssignmentCard({
             <button
               aria-label={`Edit ${assignment.title}`}
               className="assignment-icon-button"
+              disabled={isBusy}
               onClick={() => onEdit(assignment)}
               type="button"
             >
@@ -85,6 +74,7 @@ function AssignmentCard({
             <button
               aria-label={`Delete ${assignment.title}`}
               className="assignment-icon-button assignment-icon-button--delete"
+              disabled={isBusy}
               onClick={() => onDelete(assignment.id)}
               type="button"
             >
@@ -110,13 +100,18 @@ function AssignmentCard({
         {confirmDelete ? (
           <div className="assignment-delete-confirm" role="group" aria-label={`Delete ${assignment.title}`}>
             <span>Delete this assignment?</span>
-            <button onClick={() => onConfirmDelete(assignment.id)} type="button">Delete</button>
-            <button onClick={() => onDelete(null)} type="button">Cancel</button>
+            <button disabled={isBusy} onClick={() => onConfirmDelete(assignment.id)} type="button">
+              Delete
+            </button>
+            <button disabled={isBusy} onClick={() => onDelete(null)} type="button">
+              Cancel
+            </button>
           </div>
         ) : (
           <button
             aria-pressed={isComplete}
             className={isComplete ? 'assignment-complete assignment-complete--done' : 'assignment-complete'}
+            disabled={isBusy}
             onClick={() => onComplete(assignment)}
             type="button"
           >
@@ -131,6 +126,7 @@ function AssignmentCard({
 
 function AssignmentSection({
   assignments,
+  busyId,
   confirmDeleteId,
   emptyMessage,
   onComplete,
@@ -151,6 +147,7 @@ function AssignmentSection({
             <AssignmentCard
               assignment={assignment}
               confirmDelete={confirmDeleteId === assignment.id}
+              isBusy={busyId === assignment.id}
               key={assignment.id}
               onComplete={onComplete}
               onConfirmDelete={onConfirmDelete}
@@ -167,7 +164,11 @@ function AssignmentSection({
 }
 
 export default function AssignmentsPage() {
-  const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS)
+  const [subjects, setSubjects] = useState([])
+  const [assignments, setAssignments] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState(null)
   const [query, setQuery] = useState('')
   const [subjectFilter, setSubjectFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -175,6 +176,29 @@ export default function AssignmentsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingAssignment, setEditingAssignment] = useState(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+
+  useEffect(() => {
+    let active = true
+
+    Promise.all([apiClient.get('/subjects'), apiClient.get('/assignments')])
+      .then(([subjectsRes, assignmentsRes]) => {
+        if (!active) return
+        setSubjects(subjectsRes.data.data.subjects)
+        setAssignments(assignmentsRes.data.data.assignments)
+        setError('')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setError(getApiErrorMessage(requestError, 'Could not load assignments.'))
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const counts = useMemo(() => ({
     all: assignments.length,
@@ -187,7 +211,6 @@ export default function AssignmentsPage() {
 
     return assignments
       .filter((assignment) => {
-        const subject = getSubject(assignment.subjectId)
         const matchesSubject = subjectFilter === 'all' || assignment.subjectId === subjectFilter
         const matchesStatus = statusFilter === 'all'
           || (statusFilter === 'pending' && assignment.status !== 'completed')
@@ -195,21 +218,23 @@ export default function AssignmentsPage() {
         const searchableText = [
           assignment.title,
           assignment.description,
-          assignment.type,
-          subject?.code,
-          subject?.name,
+          assignment.subjectCode,
+          assignment.subjectName,
         ].filter(Boolean).join(' ').toLowerCase()
 
         return matchesSubject && matchesStatus && searchableText.includes(normalizedQuery)
       })
       .sort((first, second) => {
+        const firstDate = first.dueDate || '9999-12-31T23:59:59.000Z'
+        const secondDate = second.dueDate || '9999-12-31T23:59:59.000Z'
+
         if (sortBy === 'priority') {
           return PRIORITY_ORDER[first.priority] - PRIORITY_ORDER[second.priority]
-            || first.dueDate.localeCompare(second.dueDate)
+            || firstDate.localeCompare(secondDate)
         }
         if (sortBy === 'title') return first.title.localeCompare(second.title)
-        if (sortBy === 'dueDateDescending') return second.dueDate.localeCompare(first.dueDate)
-        return first.dueDate.localeCompare(second.dueDate)
+        if (sortBy === 'dueDateDescending') return secondDate.localeCompare(firstDate)
+        return firstDate.localeCompare(secondDate)
       })
   }, [assignments, query, sortBy, statusFilter, subjectFilter])
 
@@ -231,35 +256,51 @@ export default function AssignmentsPage() {
     setIsModalOpen(false)
   }
 
-  function saveAssignment(updatedAssignment) {
+  function handleSaved(savedAssignment) {
     setAssignments((currentAssignments) => {
-      const exists = currentAssignments.some(({ id }) => id === updatedAssignment.id)
+      const exists = currentAssignments.some(({ id }) => id === savedAssignment.id)
       return exists
-        ? currentAssignments.map((item) => item.id === updatedAssignment.id ? updatedAssignment : item)
-        : [...currentAssignments, updatedAssignment]
+        ? currentAssignments.map((item) => (item.id === savedAssignment.id ? savedAssignment : item))
+        : [...currentAssignments, savedAssignment]
     })
-    closeModal()
     setConfirmDeleteId(null)
   }
 
-  function updateAssignmentStatus(assignment) {
-    const status = assignment.status === 'completed' ? 'pending' : 'completed'
-    setAssignments((currentAssignments) => currentAssignments.map((item) => (
-      item.id === assignment.id ? { ...item, status } : item
-    )))
+  async function updateAssignmentStatus(assignment) {
+    const nextStatus = assignment.status === 'completed' ? 'pending' : 'completed'
+    setBusyId(assignment.id)
+    setError('')
+    try {
+      const response = await apiClient.patch(`/assignments/${assignment.id}`, {
+        status: nextStatus,
+      })
+      const updated = response.data.data.assignment
+      setAssignments((currentAssignments) => currentAssignments.map((item) => (
+        item.id === updated.id ? updated : item
+      )))
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update assignment status.'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
-  function deleteAssignment(assignmentId) {
-    if (assignmentId === null) {
-      setConfirmDeleteId(null)
-      return
-    }
+  function requestDelete(assignmentId) {
     setConfirmDeleteId(assignmentId)
   }
 
-  function confirmDeleteAssignment(assignmentId) {
-    setAssignments((currentAssignments) => currentAssignments.filter(({ id }) => id !== assignmentId))
-    setConfirmDeleteId(null)
+  async function confirmDeleteAssignment(assignmentId) {
+    setBusyId(assignmentId)
+    setError('')
+    try {
+      await apiClient.delete(`/assignments/${assignmentId}`)
+      setAssignments((currentAssignments) => currentAssignments.filter(({ id }) => id !== assignmentId))
+      setConfirmDeleteId(null)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not delete assignment.'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   return (
@@ -274,11 +315,29 @@ export default function AssignmentsPage() {
               <h1>Assignments</h1>
               <p>Keep track of everything you need to submit.</p>
             </div>
-            <button className="memphis-button assignments-add-button" onClick={openCreateModal} type="button">
+            <button
+              className="memphis-button assignments-add-button"
+              disabled={subjects.length === 0}
+              onClick={openCreateModal}
+              title={subjects.length === 0 ? 'Add a subject first' : undefined}
+              type="button"
+            >
               <Plus size={19} aria-hidden="true" />
               Add assignment
             </button>
           </header>
+
+          {error && (
+            <p className="api-status api-status--error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {!isLoading && subjects.length === 0 && (
+            <p className="api-status api-status--info">
+              Add a subject on the Subjects page first so you can track assignments for it.
+            </p>
+          )}
 
           <section className="assignment-stats" aria-label="Assignment totals">
             {[
@@ -314,8 +373,8 @@ export default function AssignmentsPage() {
               <span className="visually-hidden">Filter by subject</span>
               <select onChange={(event) => setSubjectFilter(event.target.value)} value={subjectFilter}>
                 <option value="all">All subjects</option>
-                {SUBJECTS.map((subject) => (
-                  <option key={subject.id} value={subject.id}>{subject.code}</option>
+                {subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>{subject.subjectCode}</option>
                 ))}
               </select>
             </label>
@@ -339,31 +398,35 @@ export default function AssignmentsPage() {
             </label>
           </section>
 
-          <AssignmentSection
-            assignments={upcomingAssignments}
-            confirmDeleteId={confirmDeleteId}
-            emptyMessage="No upcoming assignments match these filters."
-            onComplete={updateAssignmentStatus}
-            onConfirmDelete={confirmDeleteAssignment}
-            onDelete={deleteAssignment}
-            onEdit={openEditModal}
-            title="Upcoming"
-          />
+          {isLoading ? (
+            <p className="assignment-empty" role="status">Loading your assignments...</p>
+          ) : (
+            <>
+              <AssignmentSection
+                assignments={upcomingAssignments}
+                busyId={busyId}
+                confirmDeleteId={confirmDeleteId}
+                emptyMessage="No upcoming assignments match these filters."
+                onComplete={updateAssignmentStatus}
+                onConfirmDelete={confirmDeleteAssignment}
+                onDelete={requestDelete}
+                onEdit={openEditModal}
+                title="Upcoming"
+              />
 
-          <AssignmentSection
-            assignments={completedAssignments}
-            confirmDeleteId={confirmDeleteId}
-            emptyMessage="No completed assignments match these filters."
-            onComplete={updateAssignmentStatus}
-            onConfirmDelete={confirmDeleteAssignment}
-            onDelete={deleteAssignment}
-            onEdit={openEditModal}
-            title="Completed"
-          />
-
-          <p className="assignments-preview-note">
-            Sample assignments. Changes are temporary and won&apos;t be saved after refresh.
-          </p>
+              <AssignmentSection
+                assignments={completedAssignments}
+                busyId={busyId}
+                confirmDeleteId={confirmDeleteId}
+                emptyMessage="No completed assignments match these filters."
+                onComplete={updateAssignmentStatus}
+                onConfirmDelete={confirmDeleteAssignment}
+                onDelete={requestDelete}
+                onEdit={openEditModal}
+                title="Completed"
+              />
+            </>
+          )}
         </div>
       </main>
 
@@ -371,7 +434,8 @@ export default function AssignmentsPage() {
         <AssignmentModal
           assignment={editingAssignment}
           onClose={closeModal}
-          onSave={saveAssignment}
+          onSaved={handleSaved}
+          subjects={subjects}
         />
       )}
       <span className="visually-hidden" aria-live="polite">

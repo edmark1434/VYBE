@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
-import { SUBJECTS } from '../subjects/subjectData.js'
+import { Trash2, X } from 'lucide-react'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 import { SCHEDULE_DAYS } from './scheduleData.js'
 
-export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
+export default function ClassModal({
+  classItem,
+  defaultDay,
+  subjects,
+  onClose,
+  onSaved,
+  onDeleted,
+}) {
   const dialogRef = useRef(null)
-  const [subjectId, setSubjectId] = useState(classItem?.subjectId ?? SUBJECTS[0]?.id ?? '')
+  const [subjectId, setSubjectId] = useState(classItem?.subjectId ?? subjects[0]?.id ?? '')
   const [dayOfWeek, setDayOfWeek] = useState(String(classItem?.dayOfWeek ?? defaultDay))
   const [startTime, setStartTime] = useState(classItem?.startTime ?? '08:00')
   const [endTime, setEndTime] = useState(classItem?.endTime ?? '09:30')
   const [room, setRoom] = useState(classItem?.room ?? '')
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -22,27 +30,55 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
     }
   }, [])
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    setError('')
+
+    if (!subjectId) {
+      setError('Create a subject first before adding a class meeting.')
+      return
+    }
 
     if (endTime <= startTime) {
       setError('End time must be later than start time.')
       return
     }
 
-    if (startTime < '07:00' || endTime > '19:00') {
-      setError('Choose a time between 7:00 AM and 7:00 PM.')
-      return
-    }
+    setIsSubmitting(true)
+    try {
+      const payload = {
+        subjectId,
+        dayOfWeek: Number(dayOfWeek),
+        startTime,
+        endTime,
+        room: room.trim() || null,
+      }
 
-    onSave({
-      id: classItem?.id ?? `class-${Date.now()}`,
-      subjectId,
-      dayOfWeek: Number(dayOfWeek),
-      startTime,
-      endTime,
-      room: room.trim(),
-    })
+      const response = classItem
+        ? await apiClient.patch(`/schedules/${classItem.id}`, payload)
+        : await apiClient.post('/schedules', payload)
+
+      onSaved(response.data.data.schedule)
+      onClose()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not save class meeting.'))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!classItem) return
+    setIsSubmitting(true)
+    setError('')
+    try {
+      await apiClient.delete(`/schedules/${classItem.id}`)
+      onDeleted(classItem.id)
+      onClose()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not delete class meeting.'))
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -85,15 +121,20 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
           <label className="schedule-form-field">
             <span>Subject</span>
             <select
+              disabled={subjects.length === 0}
               onChange={(event) => setSubjectId(event.target.value)}
               required
               value={subjectId}
             >
-              {SUBJECTS.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.code} — {subject.name}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">No subjects available</option>
+              ) : (
+                subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.subjectCode} — {subject.subjectName}
+                  </option>
+                ))
+              )}
             </select>
           </label>
 
@@ -114,11 +155,8 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
             <label className="schedule-form-field">
               <span>Start time</span>
               <input
-                max="19:00"
-                min="07:00"
                 onChange={(event) => setStartTime(event.target.value)}
                 required
-                step="900"
                 type="time"
                 value={startTime}
               />
@@ -126,11 +164,8 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
             <label className="schedule-form-field">
               <span>End time</span>
               <input
-                max="19:00"
-                min="07:00"
                 onChange={(event) => setEndTime(event.target.value)}
                 required
-                step="900"
                 type="time"
                 value={endTime}
               />
@@ -141,6 +176,7 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
             <span>Room or location</span>
             <input
               autoComplete="off"
+              maxLength={80}
               onChange={(event) => setRoom(event.target.value)}
               placeholder="e.g. Laboratory 2"
               value={room}
@@ -151,11 +187,31 @@ export default function ClassModal({ classItem, defaultDay, onClose, onSave }) {
         </div>
 
         <footer className="schedule-modal__actions">
-          <button className="memphis-button memphis-button--secondary" onClick={onClose} type="button">
+          {classItem && (
+            <button
+              className="memphis-button memphis-button--secondary"
+              disabled={isSubmitting}
+              onClick={handleDelete}
+              type="button"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              Delete
+            </button>
+          )}
+          <button
+            className="memphis-button memphis-button--secondary"
+            disabled={isSubmitting}
+            onClick={onClose}
+            type="button"
+          >
             Cancel
           </button>
-          <button className="memphis-button" type="submit">
-            {classItem ? 'Save changes' : 'Add class'}
+          <button
+            className="memphis-button"
+            disabled={isSubmitting || subjects.length === 0}
+            type="submit"
+          >
+            {isSubmitting ? 'Saving...' : classItem ? 'Save changes' : 'Add class'}
           </button>
         </footer>
       </form>

@@ -1,55 +1,45 @@
-import { useEffect, useState } from 'react'
-import { Camera, Check, Shield, Timer, Trash2, UserRound } from 'lucide-react'
-import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
+import { useState } from 'react'
+import { Check, Shield, Timer, Trash2, UserRound } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../app/providers/useAuth.js'
+import { useFocus } from '../../app/providers/useFocus.js'
 import { useSettings } from '../../app/providers/useSettings.js'
-
-const INITIAL_PROFILE = {
-  fullName: 'Student Name',
-  email: 'student@example.edu',
-  studentNumber: '202600001',
-}
-
-const INITIAL_PREFERENCES = {
-  assignmentReminders: true,
-  examinationReminders: true,
-  weeklySummary: false,
-}
+import WorkspaceSidebar from '../../components/layout/WorkspaceSidebar.jsx'
+import { apiClient, getApiErrorMessage } from '../../services/api/apiClient.js'
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
-  { id: 'preferences', label: 'Preferences' },
+  { id: 'preferences', label: 'Daily Goal' },
   { id: 'timer', label: 'Study Timer' },
   { id: 'account', label: 'Account' },
 ]
 
-function ProfileSection({ onSave, profile, setProfile, savedMessage, setSavedMessage }) {
-  const [avatarUrl, setAvatarUrl] = useState('')
-  const [photoError, setPhotoError] = useState('')
+function ProfileSection({ user, onUpdateProfile }) {
+  const [fullName, setFullName] = useState(user?.fullName ?? '')
+  const [email, setEmail] = useState(user?.email ?? '')
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? '')
+  const [savedMessage, setSavedMessage] = useState('')
+  const [error, setError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
-  useEffect(() => {
-    if (!avatarUrl.startsWith('blob:')) return undefined
-    return () => URL.revokeObjectURL(avatarUrl)
-  }, [avatarUrl])
-
-  function handlePhotoChange(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith('image/')) {
-      setPhotoError('Choose an image file.')
-      event.target.value = ''
-      return
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setPhotoError('Choose an image smaller than 5 MB.')
-      event.target.value = ''
-      return
-    }
-
-    setPhotoError('')
+  async function handleSubmit(event) {
+    event.preventDefault()
     setSavedMessage('')
-    setAvatarUrl(URL.createObjectURL(file))
+    setError('')
+    setIsSaving(true)
+
+    try {
+      await onUpdateProfile({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        avatarUrl: avatarUrl.trim() || null,
+      })
+      setSavedMessage('Profile saved.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update your profile.'))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -62,33 +52,16 @@ function ProfileSection({ onSave, profile, setProfile, savedMessage, setSavedMes
         <UserRound size={23} aria-hidden="true" />
       </div>
 
-      <form
-        className="settings-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          onSave()
-        }}
-      >
+      <form className="settings-form" onSubmit={handleSubmit}>
         <div className="settings-profile-photo">
           <div className="settings-avatar" aria-label="Profile picture preview">
             {avatarUrl
               ? <img alt="" src={avatarUrl} />
-              : <span aria-hidden="true">{profile.fullName.trim().charAt(0).toUpperCase() || 'S'}</span>}
+              : <span aria-hidden="true">{fullName.trim().charAt(0).toUpperCase() || 'S'}</span>}
           </div>
           <div>
-            <strong>Profile picture</strong>
-            <p>Choose an image up to 5 MB. Preview only.</p>
-            <label className="settings-photo-button">
-              <Camera size={16} aria-hidden="true" />
-              Choose photo
-              <input
-                accept="image/*"
-                aria-label="Choose profile picture"
-                onChange={handlePhotoChange}
-                type="file"
-              />
-            </label>
-            {photoError && <p className="settings-error" role="alert">{photoError}</p>}
+            <strong>Account avatar</strong>
+            <p>Optionally provide an image URL (https://...) to display as your avatar.</p>
           </div>
         </div>
 
@@ -99,11 +72,11 @@ function ProfileSection({ onSave, profile, setProfile, savedMessage, setSavedMes
               autoComplete="name"
               maxLength={100}
               onChange={(event) => {
-                setProfile({ ...profile, fullName: event.target.value })
+                setFullName(event.target.value)
                 setSavedMessage('')
               }}
               required
-              value={profile.fullName}
+              value={fullName}
             />
           </label>
           <label className="settings-field">
@@ -111,31 +84,36 @@ function ProfileSection({ onSave, profile, setProfile, savedMessage, setSavedMes
             <input
               autoComplete="email"
               onChange={(event) => {
-                setProfile({ ...profile, email: event.target.value })
+                setEmail(event.target.value)
                 setSavedMessage('')
               }}
               required
               type="email"
-              value={profile.email}
+              value={email}
             />
           </label>
           <label className="settings-field">
-            <span>Student number</span>
+            <span>Avatar URL (optional)</span>
             <input
               autoComplete="off"
-              maxLength={40}
               onChange={(event) => {
-                setProfile({ ...profile, studentNumber: event.target.value })
+                setAvatarUrl(event.target.value)
                 setSavedMessage('')
               }}
-              value={profile.studentNumber}
+              placeholder="https://example.com/avatar.png"
+              type="url"
+              value={avatarUrl}
             />
           </label>
         </div>
 
+        {error && <p className="settings-error" role="alert">{error}</p>}
+
         <div className="settings-form__footer">
           {savedMessage && <p className="settings-success" role="status">{savedMessage}</p>}
-          <button className="memphis-button" type="submit">Save changes</button>
+          <button className="memphis-button" disabled={isSaving} type="submit">
+            {isSaving ? 'Saving...' : 'Save changes'}
+          </button>
         </div>
       </form>
     </section>
@@ -144,21 +122,29 @@ function ProfileSection({ onSave, profile, setProfile, savedMessage, setSavedMes
 
 function PreferencesSection({
   dailyStudyGoalMinutes,
-  preferences,
   setDailyStudyGoalMinutes,
-  setPreferences,
+  onGoalUpdated,
 }) {
+  const [goalMinutes, setGoalMinutes] = useState(String(dailyStudyGoalMinutes))
   const [message, setMessage] = useState('')
-  const [goalHours, setGoalHours] = useState(String(dailyStudyGoalMinutes / 60))
-  const notifications = [
-    { key: 'assignmentReminders', label: 'Assignment due-date reminders' },
-    { key: 'examinationReminders', label: 'Upcoming examination reminders' },
-    { key: 'weeklySummary', label: 'Weekly study summary' },
-  ]
+  const [error, setError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
-  function updatePreference(key, value) {
-    setPreferences((currentPreferences) => ({ ...currentPreferences, [key]: value }))
+  async function handleSubmit(event) {
+    event.preventDefault()
     setMessage('')
+    setError('')
+    setIsSaving(true)
+
+    try {
+      await setDailyStudyGoalMinutes(Number(goalMinutes))
+      await onGoalUpdated()
+      setMessage('Daily focus goal saved.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update your daily focus goal.'))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -166,53 +152,36 @@ function PreferencesSection({
       <div className="settings-panel__heading">
         <div>
           <span className="settings-eyebrow">MAKE IT YOURS</span>
-          <h2 id="settings-preferences-title">Preferences</h2>
+          <h2 id="settings-preferences-title">Daily focus goal</h2>
         </div>
         <Check size={23} aria-hidden="true" />
       </div>
 
-      <form
-        className="settings-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          setDailyStudyGoalMinutes(Number(goalHours) * 60)
-          setMessage('Preferences saved for this preview session.')
-        }}
-      >
-        <fieldset className="settings-choice-group">
-          <legend>Notifications</legend>
-          {notifications.map(({ key, label }) => (
-            <label className="settings-toggle" key={key}>
-              <span>{label}</span>
-              <input
-                checked={preferences[key]}
-                onChange={(event) => updatePreference(key, event.target.checked)}
-                type="checkbox"
-              />
-            </label>
-          ))}
-        </fieldset>
-
+      <form className="settings-form" onSubmit={handleSubmit}>
         <label className="settings-field settings-field--goal">
-          <span>Daily study goal (hours)</span>
+          <span>Daily focus goal (minutes)</span>
           <input
-            max="12"
-            min="0.5"
+            max="1440"
+            min="1"
             onChange={(event) => {
-              setGoalHours(event.target.value)
+              setGoalMinutes(event.target.value)
               setMessage('')
             }}
             required
-            step="0.5"
+            step="5"
             type="number"
-            value={goalHours}
+            value={goalMinutes}
           />
-          <small>Choose between 30 minutes and 12 hours.</small>
+          <small>Choose between 1 minute and 1440 minutes (24 hours). Syncs to your account.</small>
         </label>
+
+        {error && <p className="settings-error" role="alert">{error}</p>}
 
         <div className="settings-form__footer">
           {message && <p className="settings-success" role="status">{message}</p>}
-          <button className="memphis-button" type="submit">Save preferences</button>
+          <button className="memphis-button" disabled={isSaving} type="submit">
+            {isSaving ? 'Saving...' : 'Save daily goal'}
+          </button>
         </div>
       </form>
     </section>
@@ -235,7 +204,7 @@ function TimerSection({ timerDurations, setTimerDurations }) {
     )
     setTimerDurations(updatedDurations)
     setDraft(updatedDurations)
-    setMessage('Timer durations saved for this preview session.')
+    setMessage('Timer durations saved on this device.')
   }
 
   return (
@@ -268,7 +237,9 @@ function TimerSection({ timerDurations, setTimerDurations }) {
             </label>
           ))}
         </div>
-        <p className="settings-help">These durations also update the Dashboard focus timer until you refresh.</p>
+        <p className="settings-help">
+          Timer defaults are stored locally in your browser and applied to the Focus and Dashboard timers.
+        </p>
         <div className="settings-form__footer">
           {message && <p className="settings-success" role="status">{message}</p>}
           <button className="memphis-button" type="submit">Save timer settings</button>
@@ -278,16 +249,19 @@ function TimerSection({ timerDurations, setTimerDurations }) {
   )
 }
 
-function AccountSection({ email }) {
+function AccountSection({ email, onDeleteAccount }) {
+  const navigate = useNavigate()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
   const [passwordMessage, setPasswordMessage] = useState('')
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-  const [deleteMessage, setDeleteMessage] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [isDeleting, setIsDeleting] = useState(false)
 
-  function handlePasswordSubmit(event) {
+  async function handlePasswordSubmit(event) {
     event.preventDefault()
     setPasswordError('')
     setPasswordMessage('')
@@ -302,15 +276,33 @@ function AccountSection({ email }) {
       return
     }
 
-    setCurrentPassword('')
-    setNewPassword('')
-    setConfirmPassword('')
-    setPasswordMessage('Password changes are unavailable in this preview; no password was changed.')
+    setIsUpdatingPassword(true)
+    try {
+      await apiClient.patch('/auth/password', {
+        currentPassword,
+        newPassword,
+      })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setPasswordMessage('Password updated successfully.')
+    } catch (requestError) {
+      setPasswordError(getApiErrorMessage(requestError, 'Could not update your password.'))
+    } finally {
+      setIsUpdatingPassword(false)
+    }
   }
 
-  function finishDeletePreview() {
-    setIsDeleteDialogOpen(false)
-    setDeleteMessage('Account deletion is unavailable in this preview. No account data was deleted.')
+  async function confirmDeleteAccount() {
+    setIsDeleting(true)
+    setDeleteError('')
+    try {
+      await onDeleteAccount()
+      navigate('/register', { replace: true })
+    } catch (requestError) {
+      setDeleteError(getApiErrorMessage(requestError, 'Could not delete your account.'))
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -327,7 +319,6 @@ function AccountSection({ email }) {
         <div className="settings-account-summary">
           <span>Signed in as</span>
           <strong>{email}</strong>
-          <span className="settings-account-summary__tag">PREVIEW ACCOUNT</span>
         </div>
 
         <form className="settings-form settings-password-form" onSubmit={handlePasswordSubmit}>
@@ -372,18 +363,20 @@ function AccountSection({ email }) {
           </div>
           {passwordError && <p className="settings-error" role="alert">{passwordError}</p>}
           {passwordMessage && <p className="settings-success" role="status">{passwordMessage}</p>}
-          <button className="memphis-button" type="submit">Update password</button>
+          <button className="memphis-button" disabled={isUpdatingPassword} type="submit">
+            {isUpdatingPassword ? 'Updating...' : 'Update password'}
+          </button>
         </form>
 
         <div className="settings-danger-zone">
           <div>
             <h3>Delete account</h3>
-            <p>This action is permanent when account management is connected.</p>
+            <p>Permanently removes your account and all associated academic data.</p>
           </div>
           <button
             className="settings-delete-button"
             onClick={() => {
-              setDeleteMessage('')
+              setDeleteError('')
               setIsDeleteDialogOpen(true)
             }}
             type="button"
@@ -391,7 +384,7 @@ function AccountSection({ email }) {
             <Trash2 size={17} aria-hidden="true" />
             Delete account
           </button>
-          {deleteMessage && <p className="settings-success" role="status">{deleteMessage}</p>}
+          {deleteError && <p className="settings-error" role="alert">{deleteError}</p>}
         </div>
       </section>
 
@@ -417,18 +410,26 @@ function AccountSection({ email }) {
           }}
         >
           <span className="settings-eyebrow">ACCOUNT MANAGEMENT</span>
-          <h2 id="delete-account-title">Delete account?</h2>
-          <p>Account deletion is not connected in this preview. No account data will be removed.</p>
+          <h2 id="delete-account-title">Delete account permanently?</h2>
+          <p>
+            This will permanently delete your account, subjects, schedules, assignments, exams, focus history, and grades.
+          </p>
           <div className="settings-delete-dialog__actions">
             <button
               className="memphis-button memphis-button--secondary"
+              disabled={isDeleting}
               onClick={() => setIsDeleteDialogOpen(false)}
               type="button"
             >
               Cancel
             </button>
-            <button className="settings-delete-button" onClick={finishDeletePreview} type="button">
-              Confirm preview
+            <button
+              className="settings-delete-button"
+              disabled={isDeleting}
+              onClick={() => void confirmDeleteAccount()}
+              type="button"
+            >
+              {isDeleting ? 'Deleting...' : 'Delete permanently'}
             </button>
           </div>
         </dialog>
@@ -438,6 +439,8 @@ function AccountSection({ email }) {
 }
 
 export default function SettingsPage() {
+  const { user, updateProfile, deleteAccount } = useAuth()
+  const { refreshFocusSummary } = useFocus()
   const {
     dailyStudyGoalMinutes,
     setDailyStudyGoalMinutes,
@@ -445,9 +448,6 @@ export default function SettingsPage() {
     setTimerDurations,
   } = useSettings()
   const [activeSection, setActiveSection] = useState('profile')
-  const [profile, setProfile] = useState(INITIAL_PROFILE)
-  const [profileSavedMessage, setProfileSavedMessage] = useState('')
-  const [preferences, setPreferences] = useState(INITIAL_PREFERENCES)
 
   return (
     <div className="settings-page">
@@ -479,19 +479,15 @@ export default function SettingsPage() {
 
           {activeSection === 'profile' && (
             <ProfileSection
-              onSave={() => setProfileSavedMessage('Profile changes saved for this preview session.')}
-              profile={profile}
-              savedMessage={profileSavedMessage}
-              setProfile={setProfile}
-              setSavedMessage={setProfileSavedMessage}
+              onUpdateProfile={updateProfile}
+              user={user}
             />
           )}
           {activeSection === 'preferences' && (
             <PreferencesSection
               dailyStudyGoalMinutes={dailyStudyGoalMinutes}
-              preferences={preferences}
+              onGoalUpdated={refreshFocusSummary}
               setDailyStudyGoalMinutes={setDailyStudyGoalMinutes}
-              setPreferences={setPreferences}
             />
           )}
           {activeSection === 'timer' && (
@@ -500,11 +496,12 @@ export default function SettingsPage() {
               timerDurations={timerDurations}
             />
           )}
-          {activeSection === 'account' && <AccountSection email={profile.email} />}
-
-          <p className="settings-preview-note">
-            Settings are preview-only and are not saved to an account or database.
-          </p>
+          {activeSection === 'account' && (
+            <AccountSection
+              email={user?.email ?? ''}
+              onDeleteAccount={deleteAccount}
+            />
+          )}
         </div>
       </main>
     </div>
